@@ -1,103 +1,49 @@
-# Uni-App 集成
+# UniApp 集成
 
-本文档介绍了 VTJ 通过 Uni-App 集成的跨平台开发能力，支持从单个 VTJ 项目部署到移动应用程序、小程序和多个平台目标。该集成允许 VTJ 低代码项目利用 Uni-App 的“一次编写，随处运行”的方法，同时保持可视化设计工作流程。
+新项目选择 `uniapp` 模板。仓库中的模板源在 `create-vtj/templates/uniapp`，示例在 `apps/uniapp`。
 
-有关其他平台实现的信息，请参阅平台实现 。有关 **CLI 工具和构建过程**，请参阅 **CLI 和 Build System**。
+## 应用装配
 
-## 架构概述
+1. `src/main.ts` 通过 `createSSRApp` 创建 Vue 应用，装配 `@vtj/uni-app` 提供的 Provider、`LocalService` 和适配器，并接入 UniApp 的请求适配。
+2. `vite.config.ts` 通过 `createUniappViteConfig`、UniApp Vite 插件和 VTJ DevTools 装配开发与构建。模板用虚拟模块导入 `src/.vtj` 中的项目数据。
+3. UniApp 的页面路由由 `pages.json` 描述。项目模型中的 `uniConfig` 可表达页面配置、`manifest.json` 及全局样式等平台信息。默认的应用入口用 `ContextMode.Raw`，出码路径遵循平台和页面配置。
 
-VTJ 的 Uni-App 集成由两个主要包组成：@vtj/uni 提供核心集成层，以及演示跨平台部署能力的示例应用程序。
+## 启动与构建
 
-![](../svg/15/1.png)
+在生成的 UniApp 项目目录中运行。首次安装和环境文件以该模板的 `package.json` 为准。
 
-## 平台支持矩阵
+| 目标 | 开发 | 构建 |
+| --- | --- | --- |
+| 浏览器 H5 | `npm run dev` | `npm run build` |
+| 微信小程序 | `npm run dev:mp-weixin` | `npm run build:mp-weixin` |
+| 原生应用产物 | 按模板的目标脚本执行 | `npm run build:app` |
 
-Uni-App 集成支持通过 DCloud 生态进行全面的跨平台部署：
+默认 `build` 调用 `h5:prod`。微信小程序产物要在对应开发工具中验证，原生应用还需要相应运行和打包环境。维护目标清单时，以各项目实际脚本及可验证产物为依据。
 
-| 平台类别 | 平台                                               | 生成命令模式                   |
-| -------- | -------------------------------------------------- | ------------------------------ |
-| 移动网页 | H5                                                 | dev:h5, build:h5               |
-| 原生应用 | iOS、Android、通用应用程序                         | dev:app-ios, build:app-android |
-| 小程序   | 微信、支付宝、百度、QQ、今日头条、京东、快手、Lark | dev:mp-weixin, build:mp-alipay |
-| 快速应用 | Standard， 华为， Union                            | dev:quickapp-webview-huawei    |
+运行时入口为 `platforms/uni-app/src/index.ts`，UniApp 通用能力位于 `packages/uni/src/`。 [平台实现](../package/platform-implementations.md)
 
-每个平台目标都包括开发和生产版本变体，以及用于 SIT、UAT 和生产部署的环境特定配置。
+## 练习 让同一个页面先在 H5 出现，再构建小程序
 
-## 包结构
-
-### @vtj/uni
-
-核心集成包提供了 VTJ 低代码引擎和 Uni-App 运行环境之间的桥梁：
-
-![](../svg/15/2.png)
-
-该软件包可导出 ES 模块和 UMD 构建，支持不同的使用模式和构建系统。
-
-### 示例应用程序结构
-
-参考 Uni-App 实现演示了集成模式：
-
-![](../svg/15/3.png)
-
-## 构建系统集成
-
-### 开发脚本
-
-Uni-App 集成提供了支持所有目标平台的全面开发脚本：
-
-![](../svg/15/4.png)
-
-构建系统使用环境变量 （ENV_TYPE） 来控制部署目标，并包括跨环境警告抑制以实现 Vite CJS 兼容性。
-
-### 特定于平台的构建命令
-
-每个受支持的平台都有遵循一致命名模式的专用构建命令：
-
-| 命令模式       | 例            | 目的                 |
-| -------------- | ------------- | -------------------- |
-| dev:platform   | dev:mp-weixin | 特定平台的开发服务器 |
-| build:platform | build:app-ios | 平台的生产版本       |
-| platform:env   | h5:prod       | 特定于环境的构建     |
-
-## 运行时集成
-
-### VTJ Renderer 集成
-
-Uni-App 平台集成了 VTJ 的渲染器系统，在 Uni-App 运行环境中提供低代码功能：
-
-![](../svg/15/5.png)
-
-该集成保留了 VTJ 的设计时功能，同时利用了 Uni-App 的跨平台编译。
-
-### 元件库集成
-
-Uni-App 项目既可以使用 VTJ 的组件库，也可以使用 Uni-App 的原生组件：
-
-| 元件源                   | 使用上下文        | 集成方法           |
-| ------------------------ | ----------------- | ------------------ |
-| @dcloudio/uni-ui         | 平台原生组件      | 直接 Uni-App 集成  |
-| @vtj/renderer            | VTJ 低代码组件    | 基于渲染器的实例化 |
-| @dcloudio/uni-components | 基本 Uni-App 组件 | 框架级集成         |
-
-## 开发工作流程
-
-### 项目初始化
-
-Uni-App 集成通过 CLI 系统支持 VTJ 的标准项目脚手架：
-
-```shell
-# Create Uni-App project using VTJ CLI
-create-vtj my-uniapp-project -t uniapp
+```sh
+npm create vtj@latest -- -t uniapp
+cd vtj-project
+npm install
+npm run dev
 ```
 
-生成的项目包括平台配置标记和跨平台开发所需的所有依赖项。
+打开终端给出的 H5 地址，从启动页进入设计器。在页面管理建立 `Greeting` 页面，记下表单中的页面路径。用当前项目已注册的 UniApp 容器或文本组件完成一个简单页面，再从设计器发布当前文件。
 
-### 多平台开发
+回到编辑器，检查下面三处文件。
 
-开发工作流程支持跨多个平台同时开发，并具有热重载功能：
+1. `src/.vtj/projects/` 中有该项目和页面记录。
+2. `src/pages/greeting.vue` 中出现发布后的页面源码。
+3. `src/pages.json` 的 `pages` 中有对应路径。调整页面窗口属性时，可以对照这一项的 `style`。
 
-- **本地开发** ：使用 npm run dev 进行初级 H5 开发
-- **平台测试** ：用于本机测试的特定于平台的开发服务器
-- **构建验证 **：用于部署验证的特定于环境的构建
+接着在项目根目录运行下列构建命令。
 
-该集成保留了 VTJ 的可视化设计能力，同时提供了 Uni-App 的平台特定优化和原生 API 访问。
+```sh
+npm run build
+npm run build:mp-weixin
+```
+
+默认模板的 H5 构建产物在 `dist/build/h5`，微信小程序产物在 `dist/build/mp-weixin`。用对应工具打开目标产物，先验证主页和问候页，再检查组件状态与布局。若 H5 正常但小程序表现不同，优先核对所用组件、平台 API 和 `pages.json`。使用 Web 元素、路由或组件库的代码需要按目标端适配。

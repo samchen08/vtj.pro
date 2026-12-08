@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="355" viewBox="0 0 960 355" role="img" aria-labelledby="title desc">
+  <title id="title">数据怎样进到页面</title>
+  <desc id="desc">项目级接口和页面数据源分层。异步结果转换并写入页面状态，再由表格的属性绑定读取。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 25px; font-weight: 700; fill: #13263F; }
+      .subtitle { font-size: 16px; fill: #445B77; }
+      .node { font-size: 18px; font-weight: 660; }
+      .detail { font-size: 15px; fill: #344964; }
+      .label { font-size: 14px; fill: #415976; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="353" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="43" class="title">数据怎样进到页面</text>
+  <text x="32" y="71" class="subtitle">先在数据源里查看返回结构，再把同一种结构绑定到组件。</text>
+  <g>
+    <rect x="32" y="117" width="203" height="92" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="49" y="146" class="node" fill="#1A4A89">项目 API</text>
+    <text x="49" y="170" class="detail">配置 URL、方法、请求项</text>
+  </g>
+  <g>
+    <rect x="263" y="117" width="203" height="92" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="280" y="146" class="node" fill="#1A4A89">页面数据源</text>
+    <text x="280" y="170" class="detail">引用 API ID，必要时转换</text>
+  </g>
+  <g>
+    <rect x="494" y="117" width="203" height="92" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="511" y="146" class="node" fill="#155F4D">页面状态</text>
+    <text x="511" y="170" class="detail">方法执行请求并写入结果</text>
+  </g>
+  <g>
+    <rect x="725" y="117" width="203" height="92" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+    <text x="742" y="146" class="node" fill="#744A19">组件绑定</text>
+    <text x="742" y="170" class="detail">表格读取数组，加载态独立</text>
+  </g>
+  <path d="M235 163 H258" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M466 163 H489" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M697 163 H720" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="32" y="245" width="434" height="80" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="49" y="274" class="node" fill="#324660">模拟与真实接口</text>
+    <text x="49" y="298" class="detail">保持相同返回结构，再替换数据来源</text>
+  </g>
+  <g>
+    <rect x="494" y="245" width="434" height="80" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="511" y="274" class="node" fill="#324660">调试入口</text>
+    <text x="511" y="298" class="detail">测试用例 → 网络响应 → 状态 → 属性</text>
+  </g>
+</svg>

@@ -307,7 +307,7 @@ graph LR
 
 - 显式声明：`TOOL_RISKS` 表为每个写工具标注 `write` / `destructive`（`removePage`、`removeApi`、`removeDeps` 等删除类均为 destructive）；
 - 隐式推断：未声明的 `get*` / `refresh` 视为只读免审批，其余写操作按 `write` 兜底；
-- **审批体验**：审批请求以 Promise 挂在 `approvalResolvers` Map 上，支持「全部批准」（autoApprove）一键切换；运行中关闭 autoApprove 会立即挂起后续审批；取消任务时统一 reject 所有挂起审批。
+- **审批体验**：关闭「替我审批」时，审批请求在 `approvalResolvers` 中等待确认。开启后，当前挂起项和后续审批会自动通过。停止任务时，仍在等待的审批会以拒绝结束，已经应用的改动需要单独检查。 [审批实操](../wiki/ai/member-management-with-agent.md)
 - 审批结果随 `tool_content` 落库，形成**审计证据**。
 
 ### 7.3 防御性工具设计
@@ -320,8 +320,8 @@ graph LR
 
 ### 8.1 SSE 流与中断兜底
 
-- 前端 `useSSEStream` 用原生 `fetch` + `ReadableStream` 逐行解析 SSE，支持推理内容（`reasoning_content`）与 usage 统计的分离收集；abort 控制器贯穿「编排层 → SSE 层」；
-- 后端 `AIService.createCompletion` 以 RxJS Observable 承载流，`AbortController` 按 chatId 注册管理；**关键兜底**：若客户端在未正常结算时退订（刷新/断网/关页），`markInterrupted` 自动将 chat 与 topic 标记为 cancelled 并补录 trace——中断状态永不丢失。
+- 前端通过默认的 `useOpenApi` 实现或宿主的 `OpenApi.chatCompletions` 获取流式响应。传输层解析 SSE 行，`useSSEStream` 累计推理内容（`reasoning_content`）与用量，处理空闲超时与中止。
+- 后端 `AIService.createCompletion` 以 RxJS Observable 承载流，以 `chatId` 管理 `AbortController`。尚未结算时发生退订，会尝试通过 `markInterrupted` 同步取消状态并补录 Trace。 [接入契约](../wiki/ai/host-integration.md) · [中断排查](../wiki/ai/operations-and-eval.md)
 
 ### 8.2 断点恢复（三级粒度）
 
@@ -360,6 +360,10 @@ graph LR
 
 `skills` 表以「编码 + 平台 + 分类」组织技能文档（Vue3 写法、ElementPlus 用法、Pinia、UniApp 生命周期等），按平台过滤后随 systemPrompt 注入；`getSkills` 工具允许模型**按需拉取**指定技能文档，避免全量注入的 token 开销——「基础常识内置于提示词，深度文档按需获取」的分层策略同样值得借鉴。
 
+### 9.3 项目记忆
+
+VTJ.PRO 会按应用召回跨话题的项目约定。用户可在应用详情的 **Agent 记忆** 中新增、修改、启停或删除记录。后端根据重要度、关键词与文件匹配选择记忆，按长度预算加入提示词，并在聊天记录保留召回标识和估算用量。满足条件的任务可异步提取约定，已存在的同键手工记录会保留。 [项目记忆实操](../wiki/ai/context-and-memory.md)
+
 ---
 
 ## 10. 计费、配额与可观测性
@@ -382,7 +386,7 @@ graph LR
 2. **双代理职责分离 + 上下文隔离**：规划/执行解耦，按角色剥离对方消息、只保留工具结果，有效抑制角色错位与抢跑；
 3. **三级上下文治理**：预算裁剪（P0）+ 增量语义摘要（P1）+ 多级指纹缓存（P2），把 O(n²) 的上下文累积压到近似 O(1) 的注入成本；
 4. **可恢复的流程编排**：断点恢复 + 最小粒度重试 + 后端中断兜底，让长任务在不可靠网络下依然「可续可查」；
-5. **声明式工具 + 风险分级审批**：40+ 工具统一注册、统一提示词注入、统一审批流，写/删操作强制人工确认，兼顾效率与安全；
+5. **声明式工具与风险分级审批**，工具统一注册并提供给模型。写入和删除进入审批流程，由当前审批设置决定是否等待人工确认。
 6. **ReAct 验证闭环**：`refresh` 把「运行时错误」变成模型可读的反馈信号，自动修复直至通过，显著提升生成代码的可运行率；
 7. **纯函数式提示词工程**：提示词模板存于数据库配置（`ai_prompts_config_*`），运营可热更新，代码零改动；角色提示词 fallback 链完整；
 8. **工程级防御**：输出解析容错（括号配对扫描、错误占位剔除）、工具防假成功校验、CRLF 归一化、幂等合并保存——大量细节围绕「模型不可靠」这一前提展开。
@@ -393,7 +397,7 @@ graph LR
 
 - **单机内存缓存**：P0/P1/P2 中的缓存目前为进程内存实现，多实例部署时依赖一致性元数据自愈，可演进为 Redis 分布式缓存；
 - **上下文预算静态化**：`CONTEXT_BUDGET` 为固定 20K，未按模型上下文窗口动态适配（DeepSeek R1 已支持 64K 输出），可演进为按模型档位动态预算；
-- **无长期记忆**：摘要仅缓存于话题内，跨话题的项目级经验沉淀（如团队编码规范偏好）尚未建立，可结合技能系统做项目级记忆；
+- **项目记忆的召回范围**，当前按项目筛选，并用重要度、关键词和文件匹配排序。文件匹配是召回信号，实际编辑权限由项目服务校验。
 - **无流式工具流**：工具调用仍需「生成 → 解析 → 执行 → 再生成」的串行往返，未来可探索 OpenAI 原生 function calling / 多工具并行；
 - **审批粒度**：当前为「工具级」一次性审批，可演进为「参数级」预览审批（如展示将删除的页面名与依赖影响）。
 

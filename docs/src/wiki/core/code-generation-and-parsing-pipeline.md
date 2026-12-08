@@ -1,165 +1,82 @@
 # 代码生成与解析管道
 
-本文档详细介绍了 VTJ 平台在 Vue 单文件组件(SFC)与领域特定语言(DSL)之间的双向转换系统。该系统通过 `@vtj/parser` 和 `@vtj/coder` 包实现代码开发与可视化低代码设计之间的无缝集成。关于管道编排的引擎架构，请参考引擎、提供者与服务层文档；关于数据模型实现，请查阅项目模型和块模型文档。
+`@vtj/parser` 的 `parseVue` 将单个 Vue SFC 转成 `BlockSchema`。`@vtj/coder` 的 `generator` 把区块 DSL 变回 SFC。导入和出码需要项目的平台和组件依赖信息，结果可在设计器中渲染或按应用目标构建。
 
-## 架构概述
+## Vue SFC → DSL
 
-代码生成与解析管道构成了 VTJ AI 增强开发工作流的核心支柱，支持人类可读的 Vue 代码与机器可处理的 DSL 表示之间的高效转换。
+`parseVue({ id, name, source, project })` 先校验并按规则修正源码，再读取 SFC、处理脚本中的 TypeScript 和解析样式。随后按 `sfc.isScriptSetup` 分流。
 
-![](../svg/5/1.png)
+| 源码形态 | 解析路径 | DSL 重点 |
+| --- | --- | --- |
+| Options API | Options 路径 | `state`、方法、计算属性、监听器及 Options 生命周期。 |
+| `<script setup>` | Composition 路径 | `refs`、`reactives`、组合函数、宏和初始化代码。 |
 
-## 解析管道：Vue SFC 到 DSL
+两条路径都会解析模板节点、指令、属性、事件和插槽。Options 路径会检查 `setup()` 是否符合 VTJ 低代码模板结构，导入已有 Options 组件时可先以同类区块的出码结果为参考。导入遇到校验错误时会返回诊断，应先修正源码，再检查转换后的节点和交互。
 
-解析管道通过多阶段处理将 Vue 单文件组件转换为 VTJ 的内部 DSL 表示。
+## DSL → Vue SFC
 
-### 解析器入口点
+`generator({ dsl, project, platform, dependencies, componentMap })` 根据 DSL 和依赖收集模板、脚本、样式及导入信息。`dsl.apiMode === 'composition'` 时生成 `<script setup>`，其他区块使用 Options 路径。传入项目可帮助解析项目内区块的源码路径。平台影响组件及导入的生成方式。
 
-主解析函数 `parseVue` 编排整个转换流程：
+## 最小往返示例
 
-![](../svg/5/2.png)
+```ts
+import { generator } from '@vtj/coder';
+import { parseVue } from '@vtj/parser';
 
-`ParseVueOptions` 接口定义了必要的输入参数，包括目标项目上下文、块标识符和源代码。
+const project = { name: 'demo' };
+const dsl = await parseVue({
+  id: 'greeting',
+  name: 'Greeting',
+  source: [
+    '<template><div>{{ message }}</div></template>',
+    '<script setup>',
+    "import { ref } from 'vue';",
+    "const message = ref('Hello VTJ');",
+    '</script>',
+    '<style scoped>div { color: #333; }</style>'
+  ].join('\n'),
+  project
+});
+const source = await generator({ dsl, project, platform: 'web' });
+```
 
-### 模板解析
+往返时以模板行为、数据绑定和构建结果验收。格式化、类型剥离、依赖注入和代码生成都会改变源码文本。页面含自定义组合函数、项目依赖或平台组件时，务必用真实项目上下文验证。
 
-模板解析使用 Vue 编译器基础设施将模板语法转换为 `NodeSchema` 结构：
+源码入口为 `packages/parser/src/vue/index.ts` 和 `packages/coder/src/generator.ts`。组合函数依赖与往返行为分别有 `packages/parser/tests/composition-dependencies-roundtrip.test.ts` 和 `packages/parser/tests/composition-roundtrip.test.ts` 可查。
 
-![](../svg/5/3.png)
+## 用示例检查导入结果
 
-**关键处理函数：**
+运行上面的代码后，先看 `dsl.apiMode` 是否为 `composition`。然后看 `dsl.refs.message`、节点树和生成的 `source`。生成结果应包含响应式变量及显示它的模板。把生成的 `source` 再交给 `parseVue`，确认区块依旧是 Composition 模式，文本还在。
 
-- 处理元素节点（ElementNode）
-- 解析文本节点（TextNode）
-- 转换条件语句（v-if/v-else）
-- 处理循环指令（v-for）
-- 解析插槽（SlotNode）
+要做第二次实验，把源模板中的 `<div>` 改为 `<button>`，再给它加一个点击方法及绑定。检查方法是否进入 DSL，事件是否进入对应节点。最终在 Vue 项目中运行生成文件验证点击行为。若组件使用项目已有的组合函数或第三方组件，按原来的模块路径和依赖配置验证。
 
-### 脚本解析
+## 迁移手写 SFC 时怎么划分
 
-脚本解析提取 Vue 组件逻辑并转换为 BlockState 表示：
+先找一个依赖少的叶子组件，复制到练习页里导入。保留原项目上下文，尤其是当前平台、共用区块路径和 UI 依赖。用真实组件验证三件事，包含至少一次用户交互和一次应用构建。
 
-![](../svg/5/4.png)
+| 组件里有什么 | 应该怎样验收 |
+| --- | --- |
+| props、emits 或 `v-model` | 对照 DSL 的属性与事件，再通过父组件传值并确认回写。 |
+| `ref`、computed、watch 或生命周期 | 验证初值、一次状态变更、挂载及卸载效果。 |
+| 导入的 composable、跨包组件或共用区块 | 核对生成文件中的 import、初始化顺序和目标平台的运行效果。 |
+| 页面级数据源 | 对照是否被识别成数据源或保留为普通方法。已有导入测试覆盖标准 API 包装和非标准调用的回退。 |
+| 原生平台 API 或复杂手写逻辑 | 先在目标端跑一遍。若来回转换不能保留所需行为，可把该逻辑封装在手写 Vue 组件或 composable 中，用区块或物料接入。 |
 
-脚本解析器处理 Vue Options API 和 Composition API：
+两条出码路径都会重新组织代码和导入。如果 Options SFC 的错误集中在 `setup()`，对照 `packages/coder/src/templates.ts` 中当前生成的结构。校验器检查普通脚本中的 `setup()` 结构，`<script setup>` 走自己的解析路径。先缩小到可导入的文件，再一次加入一类行为。
 
-1. 提取组件属性（props）
-2. 解析数据（data）和状态（state）
-3. 转换计算属性（computed）
-4. 处理生命周期钩子（lifecycle hooks）
-5. 提取方法（methods）和监听器（watchers）
+## 从设计器导入真实文件
 
-## 代码生成管道：DSL 到 Vue SFC
+先挑一个单独的页面或区块，保留原 SFC 作为对照。打开测试页面的**源码视图**，粘贴完整 SFC，点击该视图的**保存**并确认转换。完成后切回 DSL 或设计视图核对以下四项。
 
-代码生成管道将内部 DSL 转换回可部署的 Vue 单文件组件，针对不同目标平台优化。
+- 根标签、指令和插槽的结构。
+- props、emits、事件处理和表单绑定。
+- `ref`、`reactive`、组合函数和生命周期。
+- 样式作用域、第三方组件及其导入路径。
 
-### 生成流程
+设计器保存的是可编辑的 DSL。导入失败时，先用更小的 SFC 保留出问题的语法，查清是结构校验、组件依赖还是转换边界。已有 Options 组件可拿一个同类区块生成的 Options SFC 作对照，尤其检查 `setup()`。渲染正常后再发布该文件，通过实际应用路由复查。
 
-![](../svg/5/5.png)
-
-平台适配器确保生成的代码针对特定部署目标优化：
-
-1. **Web 平台**：标准 Vue 3 组件
-2. **UniApp 平台**：跨平台小程序组件
-3. **H5 平台**：移动端优化组件
-
-### 模板代码生成
-
-模板生成将 `NodeSchema` 结构转换回 Vue 模板语法：
-
-| 节点类型        | 生成输出              | 特殊处理                 |
-| --------------- | --------------------- | ------------------------ |
-| ElementNode     | HTML 元素             | 标签名格式、属性绑定     |
-| TextNode        | 文本内容              | 表达式插值处理           |
-| ConditionalNode | v-if/v-else-if/v-else | 分支逻辑优化             |
-| LoopNode        | v-for 指令            | 迭代器语法生成           |
-| SlotNode        | slot 元素             | 命名插槽、作用域插槽处理 |
-
-生成器处理平台特定的标签名称，并确保动态内容的正确转义。
-
-### 脚本代码生成
-
-脚本生成从 `BlockState` 表示重建 Vue 组件逻辑：
-
-![](../svg/5/6.png)
-
-**生成过程：**
-
-1. 生成组件选项结构
-2. 处理 TypeScript 类型注解
-3. 自动管理依赖项导入
-4. 优化 Composition API 逻辑
-5. 确保响应式数据一致性
-
-## 核心组件与数据结构
-
-### 解析器组件
-
-| 组件          | 功能描述    | 核心能力                    |
-| ------------- | ----------- | --------------------------- |
-| parseVue      | 主解析入口  | 编排 SFC → DSL 转换流程     |
-| parseTemplate | 模板处理器  | Vue 模板 → NodeSchema 转换  |
-| parseScripts  | 脚本分析器  | 组件逻辑 → BlockState 转换  |
-| parseStyle    | 样式处理器  | CSS → CSSRule 转换          |
-| htmlToNodes   | HTML 解析器 | 原生 HTML → NodeSchema 转换 |
-
-### 编码器组件
-
-代码生成系统使用平台适配器确保跨平台兼容性：
-
-![](../svg/5/7.png)
-
-**适配器功能：**
-
-1. 组件库 API 桥接
-2. 事件处理机制适配
-3. 样式作用域处理
-4. 构建工具配置生成
-
-### 数据结构转换
-
-管道执行关键数据结构转换：
-
-| 源格式      | 目标格式     | 转换过程                  |
-| ----------- | ------------ | ------------------------- |
-| 模板 AST    | NodeSchema[] | AST 解析 + 属性提取       |
-| Script AST  | BlockState   | Babel AST 分析 + 逻辑提取 |
-| Vue 样式    | CSSRules     | CSS 解析 + 作用域处理     |
-| BlockSchema | SFC 结构     | DSL → 代码生成            |
-
-每个转换过程保持语义一致性，同时适应目标表示的约束条件。
-
-## 平台支持与扩展能力
-
-### 多平台代码生成
-
-系统支持生成平台优化的代码：
-
-**平台适配：**
-
-- **Web 平台**：使用 Element Plus/Ant Design Vue 的标准 Vue 3 组件
-- **UniApp 平台**：支持小程序/移动端的跨平台组件
-- **H5 平台**：使用 Vant UI 的移动端优化组件
-
-**适配差异处理：**
-
-1. 组件库 API 差异
-2. 事件处理机制
-3. 样式解决方案
-4. 构建配置优化
-
-### HTML 导入支持
-
-系统通过 htmlToNodes 支持原生 HTML 内容导入：
-
-![](../svg/5/8.png)
-
-**导入流程：**
-
-1. 解析 HTML 结构
-2. 转换为 NodeSchema 表示
-3. 集成到可视化设计器
-4. 支持进一步编辑和组件化
-
-:::info 文档说明
-本文档由AI辅助生成，可能存在技术细节偏差，最新实现请参考原始文档：[https://deepwiki.com/ChenXiaohui99/vtj/2.3-code-generation-and-parsing-pipeline]()
-:::
+| 表现 | 检查位置 |
+| --- | --- |
+| 报 SFC 结构或 setup 校验失败 | 查看模板、脚本和样式是否完整，Options 的 setup 是否符合模板约定。 |
+| 设计器中组件标签存在，画布没有显示 | 核对项目依赖、组件映射和物料，确认目标组件是当前平台可用的组件。 |
+| 文件生成了，构建时区块导入找不到 | 查看项目内区块的 `filePath`、项目上下文以及生成文件中的实际 import。 |

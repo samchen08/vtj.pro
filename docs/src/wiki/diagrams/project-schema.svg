@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-labelledby="title desc">
+  <title id="title">项目、页面和区块怎样关联</title>
+  <desc id="desc">ProjectSchema 含页面记录和区块记录。记录以 ID 关联区块 DSL。区块节点可引用另一块。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 25px; font-weight: 700; fill: #13263F; }
+      .subtitle { font-size: 16px; fill: #445B77; }
+      .node { font-size: 18px; font-weight: 660; }
+      .detail { font-size: 15px; fill: #344964; }
+      .label { font-size: 14px; fill: #415976; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="418" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="43" class="title">项目、页面和区块怎样关联</text>
+  <text x="32" y="71" class="subtitle">从项目 JSON 的页面记录取 ID，再到 files 目录查看区块内容。</text>
+  <g>
+    <rect x="338" y="103" width="284" height="86" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="355" y="132" class="node" fill="#324660">ProjectSchema</text>
+    <text x="355" y="156" class="detail">平台、首页、依赖和应用配置</text>
+  </g>
+  <g>
+    <rect x="32" y="236" width="253" height="100" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="49" y="265" class="node" fill="#1A4A89">PageFile</text>
+    <text x="49" y="289" class="detail">页面 ID、文件名、路由</text>
+    <text x="49" y="310" class="detail">默认 Web 出码在 src/views</text>
+  </g>
+  <g>
+    <rect x="354" y="236" width="252" height="100" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="371" y="265" class="node" fill="#155F4D">BlockSchema</text>
+    <text x="371" y="289" class="detail">状态、事件、样式和 nodes</text>
+    <text x="371" y="310" class="detail">可序列化并进入渲染器</text>
+  </g>
+  <g>
+    <rect x="676" y="236" width="252" height="100" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+    <text x="693" y="265" class="node" fill="#744A19">BlockFile</text>
+    <text x="693" y="289" class="detail">可复用区块的 ID 和来源</text>
+    <text x="693" y="310" class="detail">默认本地区块出码在组件目录</text>
+  </g>
+  <path d="M402 189 V207 H158 V231" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M558 189 V207 H800 V231" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M285 286 H348" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M676 286 H612" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <text x="318" y="271" text-anchor="middle" class="label">按 ID</text>
+  <text x="640" y="271" text-anchor="middle" class="label">按 ID</text>
+  <path d="M480 336 V365 H801 V341" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <text x="642" y="390" text-anchor="middle" class="label">节点可通过 from 引用另一个区块</text>
+</svg>

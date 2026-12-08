@@ -313,3 +313,33 @@ body {
   margin: auto;
   border-radius: 50%;
 }
+
+.vp-doc .wiki-diagram {
+  margin: 16px 0;
+}
+
+.vp-doc .wiki-diagram img {
+  width: 100%;
+}
+
+.vp-doc .wiki-diagram figcaption {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .vp-doc .wiki-diagram > div {
+    overflow-x: auto;
+  }
+
+  .vp-doc .wiki-diagram img {
+    min-width: 800px;
+    max-width: none;
+  }
+
+  .vp-doc .wiki-diagram figcaption {
+    display: block;
+    margin-top: 4px;
+    color: var(--vp-c-text-2);
+    font-size: 13px;
+  }
+}

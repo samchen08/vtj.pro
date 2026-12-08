@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="381" viewBox="0 0 960 381" role="img" aria-labelledby="title desc">
+  <title id="title">相同项目的两条应用渲染路径</title>
+  <desc id="desc">应用启动执行 Provider 初始化。Runtime 用区块 DSL 构造组件，Raw 从模块表加载 Vue 文件。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 25px; font-weight: 700; fill: #13263F; }
+      .subtitle { font-size: 16px; fill: #445B77; }
+      .node { font-size: 18px; font-weight: 660; }
+      .detail { font-size: 15px; fill: #344964; }
+      .label { font-size: 14px; fill: #415976; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="379" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="43" class="title">相同项目的两条应用渲染路径</text>
+  <text x="32" y="71" class="subtitle">设计器预览使用 DSL。默认应用模板的 Raw 模式读取源码模块。</text>
+  <g>
+    <rect x="32" y="178" width="235" height="99" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="49" y="207" class="node" fill="#324660">Provider 初始化</text>
+    <text x="49" y="231" class="detail">读取项目配置</text>
+    <text x="49" y="252" class="detail">装配依赖、API 和路由</text>
+  </g>
+  <g>
+    <rect x="364" y="115" width="231" height="94" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="381" y="144" class="node" fill="#1A4A89">Runtime</text>
+    <text x="381" y="168" class="detail">从模块或服务加载 DSL</text>
+    <text x="381" y="189" class="detail">准备区块 loader</text>
+  </g>
+  <g>
+    <rect x="364" y="247" width="231" height="94" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+    <text x="381" y="276" class="node" fill="#744A19">Raw</text>
+    <text x="381" y="300" class="detail">按页面路径查模块表</text>
+    <text x="381" y="321" class="detail">加载已生成的 Vue 文件</text>
+  </g>
+  <g>
+    <rect x="697" y="115" width="230" height="94" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="714" y="144" class="node" fill="#155F4D">createRenderer</text>
+    <text x="714" y="168" class="detail">节点与状态组成组件</text>
+  </g>
+  <g>
+    <rect x="697" y="247" width="230" height="94" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="714" y="276" class="node" fill="#155F4D">Vue 模块</text>
+    <text x="714" y="300" class="detail">应用挂载编译后的组件</text>
+  </g>
+  <path d="M267 204 H316 V163 H358" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M267 251 H316 V294 H358" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M595 163 H691" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M595 294 H691" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+</svg>
