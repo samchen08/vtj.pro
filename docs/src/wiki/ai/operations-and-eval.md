@@ -51,4 +51,17 @@ node ./scripts/agent-eval.mjs \
 
 接入自己的执行器时，可用 `--command` 或环境变量 `VTJ_EVAL_COMMAND`，脚本把每个用例以 JSON 写到执行器的 stdin，并读取 stdout 的 JSON 结果。真实评测应记录实际步骤、页面断言、用量、耗时及终态。全量回归可加 `--gate`，有同版本基准时用 `--baseline` 比较；门禁阈值从 `_docs/evals/gate.json` 读取。普通报告完成后要查看通过数或 `report.json` 的断言状态，门禁失败则会设置非零退出码。
 
+## 复查真实附件任务 {#layout-eval}
+
+<a :href="withBase('/examples/agent/real-layout-eval.json')" download>下载成员布局真实运行记录</a>，保存为 `real-layout-eval.json`。该文件把本次的执行卡片和人工预览结果整理成一个独立用例，供同一评测脚本读取。
+
+```sh
+node ./scripts/agent-eval.mjs \
+  --dataset ./real-layout-eval.json \
+  --results ./real-layout-eval.json \
+  --output ./temp/agent-eval-layout
+```
+
+本次得到 `1/1` 通过。评测检查实际执行的 `active` 和 `refresh`，并读取人工验收记录中的桌面、窄屏及查询断言。该样例只计算这次任务的功能结果，Token、耗时和线上门禁要用带完整指标的真实 Trace。 [附件原件与真实预览](./image-and-design-metadata.md)
+
 [智能体架构](./index.md) · [项目记忆与召回](./context-and-memory.md)

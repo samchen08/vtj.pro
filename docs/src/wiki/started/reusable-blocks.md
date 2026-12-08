@@ -1,3 +1,7 @@
+<script setup>
+import { withBase } from 'vitepress';
+</script>
+
 # 从页面提取一个可复用区块
 
 以问候页为起点，把一个带标题的卡片抽到区块。目标是在同一个页面使用两次，传入不同标题，并能在区块内部修改共用样式。
@@ -37,3 +41,45 @@
 - **区块插件。** 使用已经构建的 Vue 组件和静态资源，适合交付需要手写逻辑的组件。 [区块插件练习](../dev/plugin-system.md)
 
 引用找不到时，先查 `from` 的类型和引用 ID，再查目标区块的发布文件或 URL。 [项目与文件协议](../core/project-and-block-models.md)
+
+## 进阶练习 把表单做成有契约的区块
+
+用 <a :href="withBase('/examples/member-management/MemberEditor.vue')" download>MemberEditor.vue</a> 对照上一个成员编辑表单。这个区块只维护自己的提交次数，姓名由父页通过 `v-model` 传入，保存动作通过 `saved` 事件交给宿主。可先在一个 Vue 页面验证契约，再在**区块管理**创建 `MemberEditor`，完整导入源码并在 DSL 核对下面四项。
+
+| 区块对外接口 | 父页怎么消费 | 检查位置 |
+| --- | --- | --- |
+| `modelValue` 与 `update:modelValue` | 用 `v-model` 绑定单个父级值。 | 区块 `props`、`emits` 和父节点的 `vModel` 指令。 |
+| `saved` | 接收经过清理的名称，再决定是否提交到 API。 | 引用节点的 `events`，以及实际页面的保存行为。 |
+| 带 `submit` 参数的 `actions` 插槽 | 使用页面自己的按钮触发区块提交。 | 插槽名称、参数和引用页节点的 `slot.params`。 |
+| `resetAttempts` | 父级通过组件 ref 重置这一个实例的提交次数。 | 区块的 `expose` 与生成代码的 `expose`。 |
+
+```vue
+<template>
+  <MemberEditor ref="first" v-model="firstName" @saved="savedName = $event">
+    <template #actions="{ submit }">
+      <button type="button" @click="submit">确认第一位成员</button>
+    </template>
+  </MemberEditor>
+  <MemberEditor v-model="secondName" title="第二位成员" />
+  <button type="button" @click="first?.resetAttempts()">重置第一栏次数</button>
+  <p v-if="savedName">最近提交 {{ savedName }}</p>
+</template>
+
+<script setup>
+import { ref } from 'vue';
+import MemberEditor from './MemberEditor.vue';
+
+const first = ref(null);
+const firstName = ref('张宁');
+const secondName = ref('李然');
+const savedName = ref('');
+</script>
+```
+
+先改第一栏并点击自定义按钮。第二栏的姓名与提交次数应保持原值。点重置后只变更第一栏次数。将第二个区块设为 `readonly` 再试，确认它的输入和默认保存按钮不可用。用于生产表单时，在父页发起请求，并由 API 检查业务权限。
+
+本例使用符合 VTJ 模板约定的 Options SFC。独立使用示例时，需要在父级 Vue 应用安装 VTJ Provider。若迁移使用 `defineEmits` 的手写 Composition 组件，先用应用实际的 Vue 编译器构建一次。当前测试环境里，生成的 `__emit` 宏变量与编译器同名绑定会发生冲突。
+
+本例已完成 Vue 源码导入、DSL 检查、重新出码和编译。原始组件与生成组件都用同一个父页测试，双向绑定、`saved`、带参插槽、实例状态隔离、只读状态和 `resetAttempts` 均通过。
+
+从设计器出码时，应先发布区块。引用页若也要导入设计器，先将 import 路径改成生成文件的位置，例如 `@/components/member-editor.vue`。在页面 DSL 核对 `from.type` 为 `Schema`，对应成员编辑区块的 ID。 [解析区块引用](../core/vue-parser.md)

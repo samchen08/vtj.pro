@@ -14,6 +14,8 @@ export default [
           { text: '脚手架与项目文件', link: '/started/project-setup-and-scaffolding' },
           { text: '做一个会加载数据的页面', link: '/started/data-page' },
           { text: '成员管理实战', link: '/started/member-management' },
+          { text: '多页面后台实战', link: '/started/member-admin' },
+          { text: 'OpenAPI 导入与接口变更', link: '/started/api-import-and-environments' },
           { text: '复用页面与区块', link: '/started/reusable-blocks' }
         ]
       },
@@ -44,6 +46,8 @@ export default [
           { text: 'CLI 和构建系统', link: '/dev/cli-and-build-system' },
           { text: 'UniApp 集成', link: '/dev/uni-app-integration' },
           { text: '发布、构建与部署', link: '/dev/deployment' },
+          { text: 'VTJ.PRO 协作与版本管理', link: '/dev/cloud-versions' },
+          { text: '用 HTTP 文件服务加载 DSL', link: '/dev/remote-file-service' },
           { text: '应用服务与权限', link: '/package/application-services' }
         ]
       },

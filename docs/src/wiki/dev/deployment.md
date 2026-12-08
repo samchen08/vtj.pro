@@ -69,4 +69,4 @@ UniApp 模板在目标项目目录运行对应脚本。H5 产物可在浏览器�
 
 公开部署只包含面向访问者的资源和配置。签名密钥、外部服务密钥和真实数据库连接放在受保护的服务端。需要登录或角色校验的业务接口，应由后端检查访问权限。VTJ 应用的菜单、路由守卫及能力开关提供界面体验和入口控制。
 
-[应用权限和请求接入](../package/application-services.md) · [构建与运行故障排查](../reference/troubleshooting.md)
+[应用权限和请求接入](../package/application-services.md) · [VTJ.PRO 协作、发布与版本恢复](./cloud-versions.md) · [构建与运行故障排查](../reference/troubleshooting.md)

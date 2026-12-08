@@ -8,6 +8,8 @@ import { withBase } from 'vitepress';
 
 完成源码导入路线后，可用同一页练习[智能体规划、审批与页面变更](../ai/member-management-with-agent.md)。
 
+想继续搭建业务工程时，可复用本例接口做[多页面后台](./member-admin.md)，或者练习[从 OpenAPI 导入接口并验证重导入后的绑定](./api-import-and-environments.md)。
+
 ## 1. 准备 Web 项目与示例文件
 
 准备 Node.js 24。从零练习时，在空目录中执行以下命令。脚手架询问项目名称时输入 `vtj-members-demo`。

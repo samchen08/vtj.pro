@@ -221,3 +221,5 @@ JS
 源码入口为 `packages/designer/src/framework/engine.ts` 的 `init`、`activeFile`、`bindEvents`，以及 `packages/renderer/src/provider/provider.ts` 的 `load`、`install` 和 `getRenderComponent`。文件契约见 `packages/core/src/protocols/service.ts`。本地请求可从 `packages/renderer/src/services/{base,local}.ts` 追到 `packages/local/src/{plugin,controller,service}.ts`。
 
 [接入 Vue 项目](../started/integration-guide.md) · [源码生成](./vue-code-generator.md) · [部署流程](../dev/deployment.md)
+
+要验证远程保存和应用重启后的读取，可以直接运行[HTTP 文件服务练习](../dev/remote-file-service.md)。

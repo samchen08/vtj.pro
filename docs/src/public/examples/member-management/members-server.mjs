@@ -122,16 +122,22 @@ async function api(req, res, resource, search) {
   if (req.method === 'GET' && resource === '/members') {
     return json(res, 200, listMembers(search));
   }
+  const memberPath = /^\/members\/(\d+)$/.exec(resource);
+  if (req.method === 'GET' && memberPath) {
+    const member = members.find((item) => item.id === Number(memberPath[1]));
+    return member
+      ? json(res, 200, member)
+      : json(res, 404, { message: '成员不存在' });
+  }
   const isCreate = req.method === 'POST' && resource === '/members';
-  const editPath = /^\/members\/(\d+)$/.exec(resource);
-  const isEdit = req.method === 'PATCH' && !!editPath;
+  const isEdit = req.method === 'PATCH' && !!memberPath;
   if (!isCreate && !isEdit) return json(res, 404, { message: '没有此接口' });
   if (role !== 'editor') {
     return json(res, 403, { message: '只读账号无权新建或编辑成员' });
   }
 
   const current = isEdit
-    ? members.find((member) => member.id === Number(editPath[1]))
+    ? members.find((member) => member.id === Number(memberPath[1]))
     : undefined;
   if (isEdit && !current) {
     return json(res, 404, { message: '成员不存在' });

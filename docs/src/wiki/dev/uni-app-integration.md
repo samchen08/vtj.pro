@@ -1,3 +1,7 @@
+<script setup>
+import { withBase } from 'vitepress';
+</script>
+
 # UniApp 集成
 
 新项目选择 `uniapp` 模板。仓库中的模板源在 `create-vtj/templates/uniapp`，示例在 `apps/uniapp`。
@@ -47,3 +51,28 @@ npm run build:mp-weixin
 ```
 
 默认模板的 H5 构建产物在 `dist/build/h5`，微信小程序产物在 `dist/build/mp-weixin`。用对应工具打开目标产物，先验证主页和问候页，再检查组件状态与布局。若 H5 正常但小程序表现不同，优先核对所用组件、平台 API 和 `pages.json`。使用 Web 元素、路由或组件库的代码需要按目标端适配。
+
+## 跨端练习 用同一 API 查询成员
+
+先用 [成员管理实战](../started/member-management.md)中的 Node 服务作为 Web 的对照。将 <a :href="withBase('/examples/member-management/MembersUniProbe.vue')" download>MembersUniProbe.vue</a> 保存到 UniApp 项目的 `src/pages/members-probe.vue`。在练习项目的 `src/pages.json` 把以下条目加入 `pages`。如果已经通过设计器生成这个路径，使用已有条目并保留项目的配置。
+
+```json
+{ "path": "pages/members-probe", "style": { "navigationBarTitleText": "成员查询" } }
+```
+
+从新模板开始时，先按上一节打开设计器并初始化项目，确认 `src/.vtj/projects/` 已生成该项目的 JSON。应用入口通过模板的虚拟模块读取这份项目数据。构建提示找不到项目时，先检查这里的项目 ID 与入口使用的 ID 是否一致。
+
+页面通过 `uni.request` 用只读演示账号换取会话，然后请求 `/members?page=1&pageSize=3`。H5 可以用同源代理，也可在已允许跨源的开发环境里通过 `VITE_MEMBERS_DEMO_URL` 传完整的接口前缀。要复用仓库 API 默认的开发跨源配置，可从 H5 开发入口使用端口 `9527`，例如以 `VITE_MEMBERS_DEMO_URL=http://127.0.0.1:9530/members-demo npm run dev:h5 -- --port 9527` 启动。
+
+微信小程序端按目标环境使用可访问的 HTTPS 演练服务，并配置对应的请求域名。构建时用 `VITE_MEMBERS_DEMO_URL=https://<演练域名>/members-demo npm run build:mp-weixin`。域名和登录信息都使用自己的练习环境，示例只使用公开的演示口令。
+
+| 验收项 | 预期 |
+| --- | --- |
+| Web 对照 | 编辑员或只读账号初始化时共 7 名成员。 |
+| H5 页面 | 点击“以只读账号查询”后显示 7 人总数及首屏 3 行。重复点击时，加载中的按钮不可用。 |
+| 小程序构建 | `app.json` 注册 `pages/members-probe`，产物中有该页的 `.js`、`.wxml` 和 `.json` 文件。 |
+| 请求失败 | 页面显示错误信息，按钮恢复可操作，便于复查接口地址。 |
+
+本例已通过 H5 和微信小程序构建。用本地成员 API 在 Chrome 打开 H5 构建产物，点击查询后显示 7 名成员和首屏 3 行。微信小程序已核对路由注册及页面产物，实际请求与样式还需在开发者工具或真机上验收。
+
+![UniApp H5 构建产物使用只读账号查询，返回 7 人及首屏 3 条记录](../assets/member-management/h5-members-probe.png)
