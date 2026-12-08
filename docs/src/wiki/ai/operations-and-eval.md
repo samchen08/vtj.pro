@@ -64,4 +64,31 @@ node ./scripts/agent-eval.mjs \
 
 本次得到 `1/1` 通过。评测检查实际执行的 `active` 和 `refresh`，并读取人工验收记录中的桌面、窄屏及查询断言。该样例只计算这次任务的功能结果，Token、耗时和线上门禁要用带完整指标的真实 Trace。 [附件原件与真实预览](./image-and-design-metadata.md)
 
+### 用同一份记录验证功能门禁 {#layout-gate}
+
+下面只修改一份结果副本，模拟**桌面和查询都通过，手机输入框没有换行**。保留原始用例、模型记录和步骤。门禁配置只看这个单用例的功能通过率。
+
+```sh
+vtj_eval_out=$(mktemp -d)
+node - "$vtj_eval_out" <<'JS'
+const fs = require('node:fs');
+const dir = process.argv[2];
+const record = JSON.parse(fs.readFileSync('./real-layout-eval.json', 'utf8'));
+record.results[0].assertions.narrow_query_stack = false;
+fs.writeFileSync(dir + '/failed-results.json', JSON.stringify(record));
+fs.writeFileSync(dir + '/gate.json', JSON.stringify({ minSuccessRate: 100 }));
+JS
+
+node ./scripts/agent-eval.mjs \
+  --dataset ./real-layout-eval.json --results ./real-layout-eval.json \
+  --gate --config "$vtj_eval_out/gate.json" --output "$vtj_eval_out/pass"
+
+node ./scripts/agent-eval.mjs \
+  --dataset ./real-layout-eval.json --results "$vtj_eval_out/failed-results.json" \
+  --gate --config "$vtj_eval_out/gate.json" --output "$vtj_eval_out/fail"
+echo "门禁退出码 $?, 报告目录 $vtj_eval_out"
+```
+
+实际运行的原始记录为 `1/1`、退出码 `0`。对照记录为 `0/1`、退出码 `1`，`fail/report.json` 指出 `narrow_query_stack` 失败，`fail/junit.xml` 也有对应失败项。`refresh` 在两份记录里均通过，因为工具步骤记录了刷新。页面能刷新与窄屏布局符合要求是两条独立的验收条件。
+
 [智能体架构](./index.md) · [项目记忆与召回](./context-and-memory.md)

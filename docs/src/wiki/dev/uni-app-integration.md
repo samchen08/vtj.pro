@@ -73,6 +73,16 @@ npm run build:mp-weixin
 | 小程序构建 | `app.json` 注册 `pages/members-probe`，产物中有该页的 `.js`、`.wxml` 和 `.json` 文件。 |
 | 请求失败 | 页面显示错误信息，按钮恢复可操作，便于复查接口地址。 |
 
-本例已通过 H5 和微信小程序构建。用本地成员 API 在 Chrome 打开 H5 构建产物，点击查询后显示 7 名成员和首屏 3 行。微信小程序已核对路由注册及页面产物，实际请求与样式还需在开发者工具或真机上验收。
+本例已通过 H5 和微信小程序构建。用本地成员 API 在 Chrome 打开 H5 构建产物，点击查询后显示 7 名成员和首屏 3 行。
 
 ![UniApp H5 构建产物使用只读账号查询，返回 7 人及首屏 3 条记录](../assets/member-management/h5-members-probe.png)
+
+### 在微信开发者工具复测同一条请求 {#wechat-simulator}
+
+1. 启动成员示例 API。针对本机模拟器，在 UniApp 练习目录运行 `VITE_MEMBERS_DEMO_URL=http://127.0.0.1:9530/members-demo npm run build:mp-weixin`。接口前缀在构建时写入产物，换地址后要重新构建。
+2. 在微信开发者工具打开**导入项目**，选择 `dist/build/mp-weixin`。使用练习项目的 AppID，后端选**不使用云服务**。打开工具栏**普通编译 → 添加编译模式**，将启动页面设为 `pages/members-probe`。
+3. 在模拟器点**以只读账号查询**。在调试器检查 `POST /session` 返回 `201`，随后 `GET /members?page=1&pageSize=3` 返回 `200`。在页面核对总数与首屏姓名。网络面板没有请求时，先检查启动页和当前产物。请求能发出但失败时，再看地址、协议和目标环境的请求域名配置。
+
+实测在微信开发者工具 `2.02.2609232` 的 iPhone 12/13 模拟器中执行查询，显示总数 7 和张宁、李然、赵辰三行。本机回环地址用于本机模拟器。真机验收应使用设备能访问的 HTTPS 地址，核对小程序后台的请求域名并重新构建。
+
+![微信开发者工具中的成员查询页已调通本地接口，显示 7 名成员和首屏 3 行](../assets/member-management/wechat-members-probe.png)

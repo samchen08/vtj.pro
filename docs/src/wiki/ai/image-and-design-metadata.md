@@ -103,6 +103,6 @@ import memberReferenceImage from '../assets/member-management/07-deployed.png?ur
 
 ![搜索无匹配成员时出现空状态，两个分页按钮禁用](../assets/agent/real-layout-empty.png)
 
-<a :href="withBase('/examples/agent/real-layout-eval.json')" download>下载本次的评测用例和观测结果</a>。该文件根据执行卡片和人工预览整理，包含两项实际工具调用与布局、查询、分页断言。运行 [附件任务评测](./operations-and-eval.md#layout-eval)可生成通过报告。
+<a :href="withBase('/examples/agent/real-layout-eval.json')" download>下载本次的评测用例和观测结果</a>。该文件根据执行卡片和人工预览整理，包含两项实际工具调用与布局、查询、分页断言。可用同一份记录生成通过报告，再模拟窄屏布局回归以检查门禁。 [附件任务评测](./operations-and-eval.md#layout-eval) · [失败对照](./operations-and-eval.md#layout-gate)
 
 [页面变更的审批与验收](./member-management-with-agent.md) · [附件识别与传输排查](./operations-and-eval.md)

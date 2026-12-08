@@ -53,33 +53,38 @@ import { withBase } from 'vitepress';
 | 带 `submit` 参数的 `actions` 插槽 | 使用页面自己的按钮触发区块提交。 | 插槽名称、参数和引用页节点的 `slot.params`。 |
 | `resetAttempts` | 父级通过组件 ref 重置这一个实例的提交次数。 | 区块的 `expose` 与生成代码的 `expose`。 |
 
-```vue
-<template>
-  <MemberEditor ref="first" v-model="firstName" @saved="savedName = $event">
-    <template #actions="{ submit }">
-      <button type="button" @click="submit">确认第一位成员</button>
-    </template>
-  </MemberEditor>
-  <MemberEditor v-model="secondName" title="第二位成员" />
-  <button type="button" @click="first?.resetAttempts()">重置第一栏次数</button>
-  <p v-if="savedName">最近提交 {{ savedName }}</p>
-</template>
+下载 <a :href="withBase('/examples/member-management/MemberEditorLab.vue')" download>MemberEditorLab.vue</a>，它是可直接挂载的父页，包含两个区块实例。例子里的父页只记录最近提交的名字。用于真实表单时，在父页发起请求，并由 API 检查业务权限。
 
-<script setup>
-import { ref } from 'vue';
-import MemberEditor from './MemberEditor.vue';
-
-const first = ref(null);
-const firstName = ref('张宁');
-const secondName = ref('李然');
-const savedName = ref('');
-</script>
-```
-
-先改第一栏并点击自定义按钮。第二栏的姓名与提交次数应保持原值。点重置后只变更第一栏次数。将第二个区块设为 `readonly` 再试，确认它的输入和默认保存按钮不可用。用于生产表单时，在父页发起请求，并由 API 检查业务权限。
+::: details 查看父页完整代码
+<<< ../../public/examples/member-management/MemberEditorLab.vue
+:::
 
 本例使用符合 VTJ 模板约定的 Options SFC。独立使用示例时，需要在父级 Vue 应用安装 VTJ Provider。若迁移使用 `defineEmits` 的手写 Composition 组件，先用应用实际的 Vue 编译器构建一次。当前测试环境里，生成的 `__emit` 宏变量与编译器同名绑定会发生冲突。
 
 本例已完成 Vue 源码导入、DSL 检查、重新出码和编译。原始组件与生成组件都用同一个父页测试，双向绑定、`saved`、带参插槽、实例状态隔离、只读状态和 `resetAttempts` 均通过。
 
-从设计器出码时，应先发布区块。引用页若也要导入设计器，先将 import 路径改成生成文件的位置，例如 `@/components/member-editor.vue`。在页面 DSL 核对 `from.type` 为 `Schema`，对应成员编辑区块的 ID。 [解析区块引用](../core/vue-parser.md)
+### 用父页验收出码后的交互 {#published-contract}
+
+1. 在设计器发布成员编辑区块，查看实际生成文件，一般位于 `src/components/`。把父页加到使用 Vue 插件的 Vite 项目中，让 `MemberEditorLab.vue` 的 import 指向生成文件。在一个已安装 VTJ Provider 的应用中挂载该页。若同时导入父页到设计器，在 DSL 核对两个引用的 `from.type` 均为 `Schema`，且指向同一个区块 ID。
+2. 用父页的构建产物输入“方晴”，点**确认第一位成员**。检查父页显示“最近提交 方晴”，第一栏次数为 1。第二栏仍为“李然”，次数为 0，默认保存按钮禁用。
+3. 点**重置第一栏次数**，确认通过 ref 调用的暴露方法只把第一栏次数归零。若按钮可点却无反应，先看插槽的 `submit` 参数和 `saved` 绑定。若父级 ref 上找不到方法，核对发布 SFC 的 `expose`。
+
+::: details 独立 Vue 项目的挂载入口
+```js
+import { createApp } from 'vue';
+import { ContextMode, MemoryService, createProvider } from '@vtj/renderer';
+import MemberEditorLab from './MemberEditorLab.vue';
+
+const { provider, ready } = createProvider({
+  mode: ContextMode.Raw,
+  service: new MemoryService(),
+  project: { id: 'member-editor-lab', name: 'MemberEditorLab', platform: 'web' }
+});
+await ready;
+createApp(MemberEditorLab).use(provider).mount('#app');
+```
+:::
+
+![父页使用出码后的 MemberEditor，第一栏完成保存并通知父页，第二栏保持只读](../assets/member-management/member-editor-contract.png)
+
+实测使用 `@vtj/coder` 生成 `MemberEditor.vue`，把它与下载的父页一起进行 Vite 构建，再用 Chrome 完成上述交互。 [解析区块引用](../core/vue-parser.md)
