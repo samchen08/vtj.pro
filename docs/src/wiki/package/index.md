@@ -19,7 +19,8 @@ VTJ 的 pnpm workspace 包含 `packages/*`、`platforms/*`、`apps/*`、`create-
 
 - [应用服务、权限与宿主能力](./application-services.md)
 
-- [设计器与渲染器](./designer-and-renderer.md)
+- [设计器](./designer-and-renderer.md) · [渲染器](../core/rendering-modes.md)
+- [解析器](../core/vue-parser.md) · [代码生成器](../core/vue-code-generator.md)
 - [UI 组件库](./ui-component-library.md)
 - [图表与可视化](./charts-and-visualization.md)
 - [平台实现](./platform-implementations.md)

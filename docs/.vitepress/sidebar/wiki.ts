@@ -25,10 +25,12 @@ export default [
           { text: '核心架构', link: '/core/' },
           { text: '项目、区块与节点', link: '/core/project-and-block-models' },
           { text: '引擎、Provider 与服务', link: '/core/engine-provider-and-service' },
-          { text: '设计器与渲染器', link: '/package/designer-and-renderer' },
-          { text: '渲染、预览与源码模式', link: '/core/rendering-modes' },
+          { text: '设计器：画布与模型', link: '/package/designer-and-renderer' },
+          { text: '渲染器：实例、节点与加载模式', link: '/core/rendering-modes' },
           { text: '数据、状态与事件', link: '/core/data-and-events' },
-          { text: '解析与出码', link: '/core/code-generation-and-parsing-pipeline' },
+          { text: '解析与出码往返实战', link: '/core/code-generation-and-parsing-pipeline' },
+          { text: '解析器：Vue 导入 DSL', link: '/core/vue-parser' },
+          { text: '代码生成器：DSL 与 Vue 发布', link: '/core/vue-code-generator' },
           { text: '文件、保存与发布', link: '/core/workspace-files' }
         ]
       },

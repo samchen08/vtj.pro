@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="336" viewBox="0 0 960 336" role="img" aria-labelledby="title desc">
+  <title id="title">Vue 源码与区块 DSL 的往返</title>
+  <desc id="desc">设计器编辑区块 DSL，解析器将 Vue 源码转成 DSL，生成器把 DSL 输出成 Vue 文件，渲染器直接运行 DSL。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .node { font-size: 21px; font-weight: 680; fill: #13263F; }
+      .detail { font-size: 16px; fill: #344964; }
+      .label { font-size: 15px; fill: #344964; }
+      .edge { fill: none; stroke: #667A9A; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="334" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <rect x="359" y="26" width="242" height="67" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="480" y="55" text-anchor="middle" class="node">设计器</text>
+  <text x="480" y="79" text-anchor="middle" class="detail">编辑、保存区块模型</text>
+  <rect x="359" y="134" width="242" height="80" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+  <text x="480" y="168" text-anchor="middle" class="node">区块 DSL</text>
+  <text x="480" y="193" text-anchor="middle" class="detail">节点、状态、事件与样式</text>
+  <rect x="34" y="134" width="192" height="80" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+  <text x="130" y="168" text-anchor="middle" class="node">Vue SFC</text>
+  <text x="130" y="193" text-anchor="middle" class="detail">手写或已生成的源码</text>
+  <rect x="734" y="134" width="192" height="80" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="830" y="168" text-anchor="middle" class="node">渲染器</text>
+  <text x="830" y="193" text-anchor="middle" class="detail">直接构造 Vue 组件</text>
+  <rect x="34" y="254" width="192" height="56" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+  <text x="130" y="288" text-anchor="middle" class="node">应用构建</text>
+  <path class="edge" d="M480 93 V130"/>
+  <path class="edge" d="M226 157 H355"/>
+  <text x="292" y="147" text-anchor="middle" class="label">parser 导入</text>
+  <path class="edge" d="M359 190 H230"/>
+  <text x="292" y="211" text-anchor="middle" class="label">coder 出码</text>
+  <path class="edge" d="M601 172 H730"/>
+  <text x="668" y="159" text-anchor="middle" class="label">加载 DSL</text>
+  <path class="edge" d="M130 214 V250"/>
+</svg>
