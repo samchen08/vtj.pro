@@ -10,6 +10,8 @@ import { withBase } from 'vitepress';
 
 想继续搭建业务工程时，可复用本例接口做[多页面后台](./member-admin.md)，或者练习[从 OpenAPI 导入接口并验证重导入后的绑定](./api-import-and-environments.md)。
 
+移动端可以沿用本例服务，分别在设计器中生成页面并验证查询、分页和编辑。 [在 H5 和 UniApp 做成员管理](../designer/mobile-member-management.md)
+
 ## 1. 准备 Web 项目与示例文件
 
 准备 Node.js 24。从零练习时，在空目录中执行以下命令。脚手架询问项目名称时输入 `vtj-members-demo`。
@@ -153,6 +155,8 @@ node members-server.mjs --dist dist
 实际部署时，将 `dist/` 放到静态托管，把 API 路径交给业务服务或反向代理。用未登录、只读、编辑员三种会话再走一遍列表和写入。 [发布与部署](../dev/deployment.md)
 
 ## 从空白画布搭建成员管理 {#canvas}
+
+第一次用在线设计器时，可以先跟着[设计器操作手册](../designer/index.md)搭出成员后台的页面、筛选栏和表格，再回来接入查询与表单事件。
 
 这一节从一个独立页面开始。保持第 1 节的 Web 项目和 `members-server.mjs` 运行，打开设计器。若刚练过源码路线，可重启示例 API，让数据回到初始 7 条。
 

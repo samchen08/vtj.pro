@@ -5,6 +5,35 @@ export default [
     items: [
       { text: '手册首页', link: '/' },
       {
+        text: '设计器操作手册',
+        link: '/designer/',
+        collapsed: false,
+        items: [
+          { text: '从空白项目认识工作区', link: '/designer/workspace' },
+          { text: '组织成员后台的页面与路由', link: '/designer/pages-and-layout' },
+          { text: '用物料搭建列表并适配窄屏', link: '/designer/materials-and-styles' },
+          { text: '用状态、指令和事件做成员筛选', link: '/designer/state-and-events' },
+          { text: '把 API 与页面数据源接进列表', link: '/designer/api-and-data-sources' },
+          { text: '把成员表单做成可复用区块', link: '/designer/blocks-templates-and-deps' },
+          {
+            text: '配置全局状态、语言和环境',
+            link: '/designer/application-settings-and-env'
+          },
+          {
+            text: '调试、恢复历史并交付',
+            link: '/designer/debug-history-and-release'
+          },
+          {
+            text: '四种环境的功能入口',
+            link: '/designer/platform-entry-matrix'
+          },
+          {
+            text: 'H5 与 UniApp 成员管理',
+            link: '/designer/mobile-member-management'
+          }
+        ]
+      },
+      {
         text: '入门与实战',
         link: '/started/choose-a-workflow',
         collapsed: false,

@@ -130,7 +130,8 @@ async function api(req, res, resource, search) {
       : json(res, 404, { message: '成员不存在' });
   }
   const isCreate = req.method === 'POST' && resource === '/members';
-  const isEdit = req.method === 'PATCH' && !!memberPath;
+  // UniApp can use POST for edits on targets that omit PATCH from uni.request.
+  const isEdit = ['PATCH', 'POST'].includes(req.method) && !!memberPath;
   if (!isCreate && !isEdit) return json(res, 404, { message: '没有此接口' });
   if (role !== 'editor') {
     return json(res, 403, { message: '只读账号无权新建或编辑成员' });

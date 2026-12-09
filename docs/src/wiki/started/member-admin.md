@@ -6,6 +6,8 @@ import { withBase } from 'vitepress';
 
 接着[成员管理实战](./member-management.md)，把列表和详情放到共享后台布局下。练习验证导航、详情直达、刷新和路由权限。现有示例 API 继续负责认证以及写入权限。
 
+想先在在线设计器里练习页面树和导航，可以跟做[组织成员后台的页面与路由](../designer/pages-and-layout.md)。
+
 ## 1. 准备同一个成员接口
 
 下载最新的 <a :href="withBase('/examples/member-management/members-server.mjs')" download>members-server.mjs</a>，执行 `node members-server.mjs`。这个版本增加了 `GET /members-demo/members/:id`。它沿用列表接口的演示会话，找不到该成员时返回 `404`。

@@ -11,14 +11,15 @@ VTJ 是一套面向 Vue 3 应用的低代码开发工具。你可以用设计器
 
 ## 选一条阅读路线
 
-| 你现在想做什么           | 从这里开始                                          | 接下来                                                                                                                                                                                                   |
-| ------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **第一次使用 VTJ**       | [选一种使用方式](./started/choose-a-workflow.md)    | [做出第一个页面](./started/index.md) → [让页面加载数据](./started/data-page.md) → [提取可复用区块](./started/reusable-blocks.md) → [成员管理实战](./started/member-management.md)                        |
-| **理解内部原理**         | [架构概览](./core/index.md)                         | [项目与区块](./core/project-and-block-models.md) → [设计器](./package/designer-and-renderer.md) → [渲染器](./core/rendering-modes.md) → [解析与出码实战](./core/code-generation-and-parsing-pipeline.md) |
-| **接到自己的工程**       | [已有 Vue 项目集成](./started/integration-guide.md) | [选择 Web、H5 或 UniApp](./package/platform-implementations.md) → [发布与部署](./dev/deployment.md)                                                                                                      |
-| **想做自己的组件或扩展** | [选择扩展入口](./dev/index.md)                      | [制作物料](./dev/material-authoring.md) → [区块插件与设计器扩展](./dev/plugin-system.md)                                                                                                                 |
-| **希望让 AI 协助改页面** | [启用智能体与选择模型](./ai/setup-and-models.md)    | [AI 成员管理实战](./ai/member-management-with-agent.md) → [图片与设计稿元数据](./ai/image-and-design-metadata.md) → [宿主接入](./ai/host-integration.md)                                                 |
-| **遇到问题或需要查接口** | [按症状排查](./reference/troubleshooting.md)        | [术语](./reference/glossary.md) · [包与平台](./package/index.md) · [API 参考](../typedoc/modules.md)                                                                                                     |
+| 你现在想做什么               | 从这里开始                                          | 接下来                                                                                                                                                                                                   |
+| ---------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **第一次使用 VTJ**           | [选一种使用方式](./started/choose-a-workflow.md)    | [做出第一个页面](./started/index.md) → [让页面加载数据](./started/data-page.md) → [提取可复用区块](./started/reusable-blocks.md) → [成员管理实战](./started/member-management.md)                        |
+| **跟着在线设计器做成员后台** | [设计器操作手册](./designer/index.md)               | [认识工作区](./designer/workspace.md) → [组织页面与路由](./designer/pages-and-layout.md) → [搭建列表并适配窄屏](./designer/materials-and-styles.md)                                                      |
+| **理解内部原理**             | [架构概览](./core/index.md)                         | [项目与区块](./core/project-and-block-models.md) → [设计器](./package/designer-and-renderer.md) → [渲染器](./core/rendering-modes.md) → [解析与出码实战](./core/code-generation-and-parsing-pipeline.md) |
+| **接到自己的工程**           | [已有 Vue 项目集成](./started/integration-guide.md) | [选择 Web、H5 或 UniApp](./package/platform-implementations.md) → [发布与部署](./dev/deployment.md)                                                                                                      |
+| **想做自己的组件或扩展**     | [选择扩展入口](./dev/index.md)                      | [制作物料](./dev/material-authoring.md) → [区块插件与设计器扩展](./dev/plugin-system.md)                                                                                                                 |
+| **希望让 AI 协助改页面**     | [启用智能体与选择模型](./ai/setup-and-models.md)    | [AI 成员管理实战](./ai/member-management-with-agent.md) → [图片与设计稿元数据](./ai/image-and-design-metadata.md) → [宿主接入](./ai/host-integration.md)                                                 |
+| **遇到问题或需要查接口**     | [按症状排查](./reference/troubleshooting.md)        | [术语](./reference/glossary.md) · [包与平台](./package/index.md) · [API 参考](../typedoc/modules.md)                                                                                                     |
 
 ## 先用一个页面走完流程
 
