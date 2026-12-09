@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref, shallowRef } from 'vue';
 import {
   BlockModel,
+  ProjectModel,
   type MaterialDescription,
   type NodeModel,
   type NodeSchema,
   type PlatformType
 } from '@vtj/core';
 import type { Assets } from '../src/framework/assets';
-import { Designer } from '../src/framework/designer';
+import { Designer, type VtjElement } from '../src/framework/designer';
 import type { Engine } from '../src/framework/engine';
 
 vi.mock('../src/components', () => ({ SlotsPicker: { render: () => null } }));
@@ -240,5 +241,154 @@ describe('Designer 组件插入', () => {
 
     expect(block.toDsl().nodes).toMatchObject([{ name: 'view' }]);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+function drawNode(
+  designer: Designer,
+  model: NodeModel,
+  parent = designer.document!.body
+) {
+  const el: VtjElement = parent.ownerDocument.createElement('div');
+  el.__vtj__ = model.id;
+  el.setAttribute(`data-v-${designer.engine.current.value!.id}`, '');
+  parent.appendChild(el);
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(20, 30, 100, 80)
+  );
+  return el;
+}
+
+function dispatch(el: HTMLElement, type: string, clientX = 70, clientY = 70) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    clientY
+  });
+  el.dispatchEvent(event);
+  return event;
+}
+
+describe('Designer 画布交互', () => {
+  it('从嵌套 DOM 选中节点，切换文件时清除选择', async () => {
+    const { designer, block } = createDesigner([
+      {
+        id: 'panel',
+        name: 'div',
+        children: [
+          { id: 'title', name: 'span' },
+          { id: 'action', name: 'button' }
+        ]
+      }
+    ]);
+    const [panel] = block.nodes;
+    const [, action] = panel.children as NodeModel[];
+    const parent = drawNode(designer, panel);
+    const el = drawNode(designer, action, parent);
+    const text = el.ownerDocument.createElement('span');
+    el.append(text);
+
+    dispatch(text, 'mouseover');
+    expect(designer.hover.value?.model.id).toBe(action.id);
+    const click = dispatch(text, 'click');
+    await nextTick();
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(designer.hover.value).toBeNull();
+    expect(designer.selected.value?.path?.map(({ id }) => id)).toEqual([
+      action.id,
+      panel.id,
+      block.id
+    ]);
+    expect(designer.selected.value?.indexes).toEqual([1, 0, 0]);
+
+    const project = new ProjectModel({ name: 'Project' });
+    project.active({
+      id: 'another-page',
+      name: 'AnotherPage',
+      title: '另一页面',
+      type: 'page'
+    });
+    expect(designer.selected.value).toBeNull();
+  });
+
+  it.each([
+    ['left', 25, 70],
+    ['right', 115, 70],
+    ['top', 70, 35],
+    ['bottom', 70, 105],
+    ['inner', 70, 70]
+  ])('识别节点上的 %s 拖放区域', (type, x, y) => {
+    const { designer, block } = createDesigner([{ name: 'div' }]);
+    const el = drawNode(designer, block.nodes[0]);
+
+    dispatch(el, 'mouseover', x, y);
+
+    expect(designer.hover.value?.type).toBe(type);
+    expect(designer.hover.value?.model.id).toBe(block.nodes[0].id);
+  });
+
+  it('拖到另一容器时把原节点移动到目标插槽', async () => {
+    const { designer, block, assets, refresh } = createDesigner(
+      [
+        {
+          id: 'from',
+          name: 'Panel',
+          children: [{ id: 'field', name: 'Field', slot: { name: 'old' } }]
+        },
+        { id: 'to', name: 'Panel' }
+      ],
+      [
+        { name: 'Panel', slots: [{ name: 'row', params: ['record'] }] },
+        { name: 'Field', parentIncludes: ['Panel'] }
+      ]
+    );
+    const [source, target] = block.nodes;
+    const [field] = source.children as NodeModel[];
+    const fieldEl = drawNode(designer, field, drawNode(designer, source));
+    const targetEl = drawNode(designer, target);
+
+    dispatch(fieldEl, 'dragstart');
+    const over = dispatch(targetEl, 'dragover');
+    await vi.waitFor(() =>
+      expect(designer.dropping.value?.model.id).toBe(target.id)
+    );
+    expect(over.defaultPrevented).toBe(true);
+    dispatch(targetEl, 'drop');
+    await vi.waitFor(() =>
+      expect(designer.selected.value?.model.id).toBe(field.id)
+    );
+
+    expect(source.children).toEqual([]);
+    expect(target.toDsl().children).toMatchObject([
+      { id: field.id, name: 'Field', slot: { name: 'row', params: ['record'] } }
+    ]);
+    expect(designer.dropping.value).toBeNull();
+    expect(assets.clearCaches).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
+    dispatch(fieldEl, 'dragend');
+    expect(designer.draggingNode).toBeNull();
+    expect(designer.dragging).toBeNull();
+  });
+
+  it('画布尺寸变化后更新选中边框和循环节点的轮廓', async () => {
+    const { designer, block, refs } = createDesigner([{ name: 'div' }]);
+    const [node] = block.nodes;
+    const first = drawNode(designer, node);
+    const second = drawNode(designer, node);
+    const firstRect = new DOMRect(30, 40, 90, 60);
+    const secondRect = new DOMRect(30, 120, 90, 60);
+    await designer.setSelected(node);
+    vi.mocked(first.getBoundingClientRect).mockReturnValue(firstRect);
+    vi.mocked(second.getBoundingClientRect).mockReturnValue(secondRect);
+    refs[node.id] = [first, { $el: second }];
+    designer.engine.state.outlineEnabled = true;
+
+    designer.contentWindow.dispatchEvent(new Event('resize'));
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(designer.selected.value?.rect).toEqual(firstRect);
+    expect(designer.lines.value).toEqual([firstRect, secondRect]);
   });
 });
