@@ -4,14 +4,14 @@
 
 ## 1. 从输入到区块
 
-| 阶段 | 源码入口 | 产物或失败信号 |
-| --- | --- | --- |
-| 编译和结构校验 | `compileValidator`、`ComponentValidator` | 检查模板编译、脚本语法与输入完整性。普通脚本还检查 `setup()` 是否符合低代码模板约定。 |
-| 规则修正与拆分 | `AutoFixer`、`parseSFC`、`stripTypeScript` | 修正已知问题，通过 Vue 编译器取得模板和脚本；剥离脚本的 TypeScript 类型标注等语法。 |
-| 分析样式 | `parseStyle` | Sass 和 PostCSS 读取样式，将符合生成节点样式类规则的声明还原成节点样式，其他 CSS 进入区块 `css`。 |
-| 脚本分流 | `parseScripts` 或 `parseScriptSetup` | 提取属性、状态、方法、计算属性、监听及生命周期。组合式路径另有 `refs`、`reactives`、`composables` 等字段。 |
-| 模板与上下文 | `parseTemplate`，随后 `patchCode` 或 `compositionPatch` | 遍历 Vue 模板 AST，构造节点和绑定；根据符号以及循环、插槽作用域，把表达式转换为 DSL 上下文的访问形式。 |
-| 输出 | `new BlockModel(dsl).toDsl()` | 返回设计器可以编辑、文件服务可以保存的区块。 |
+| 阶段           | 源码入口                                                | 产物或失败信号                                                                                             |
+| -------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 编译和结构校验 | `compileValidator`、`ComponentValidator`                | 检查模板编译、脚本语法与输入完整性。普通脚本还检查 `setup()` 是否符合低代码模板约定。                      |
+| 规则修正与拆分 | `AutoFixer`、`parseSFC`、`stripTypeScript`              | 修正已知问题，通过 Vue 编译器取得模板和脚本；剥离脚本的 TypeScript 类型标注等语法。                        |
+| 分析样式       | `parseStyle`                                            | Sass 和 PostCSS 读取样式，将符合生成节点样式类规则的声明还原成节点样式，其他 CSS 进入区块 `css`。          |
+| 脚本分流       | `parseScripts` 或 `parseScriptSetup`                    | 提取属性、状态、方法、计算属性、监听及生命周期。组合式路径另有 `refs`、`reactives`、`composables` 等字段。 |
+| 模板与上下文   | `parseTemplate`，随后 `patchCode` 或 `compositionPatch` | 遍历 Vue 模板 AST，构造节点和绑定；根据符号以及循环、插槽作用域，把表达式转换为 DSL 上下文的访问形式。     |
+| 输出           | `new BlockModel(dsl).toDsl()`                           | 返回设计器可以编辑、文件服务可以保存的区块。                                                               |
 
 `<script setup>` 决定走 Composition 路径，并明确写入 `apiMode: 'composition'`。普通脚本沿用 Options 路径，建议拿同类区块的生成结果对照 `setup()` 结构。导入时粘贴完整的 SFC，文件带样式时一并保留。结构、模板或样式错误可以使 `parseVue` 拒绝并返回诊断数组。
 
@@ -19,14 +19,14 @@
 
 计数器包含输入、点击和条件分支。执行[往返脚本](./code-generation-and-parsing-pipeline.md#counter-lab)，打开生成的 `counter-panel.dsl.json`，按下表定位。
 
-| SFC 输入 | 解析后的位置 |
-| --- | --- |
-| `const count = ref<number>(0)` | `refs.count` 是初值为 `0` 的 `JSExpression`。 |
-| `computed(() => …)` | `computed.summary` 是 `JSFunction`，函数从 `this.label.value` 与 `this.count.value` 读值。 |
-| `<input v-model="label">` | 输入节点的 `directives` 包含 `vModel`，表达式为 `this.label.value`。 |
-| `@click="increment"` | 按钮的 `events.click.handler` 引用 `this.increment`，函数体在 `methods.increment`。 |
-| `v-if="count > 0"`、`v-else` | 两个相邻的段落节点分别带 `vIf` 和 `vElse`。有值时由 `children` 中的 `this.summary.value` 显示摘要。 |
-| `.counter-panel { padding: 12px; }` | 类名保存到节点 `props.class`，规则保存到区块 `css`。 |
+| SFC 输入                            | 解析后的位置                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `const count = ref<number>(0)`      | `refs.count` 是初值为 `0` 的 `JSExpression`。                                                       |
+| `computed(() => …)`                 | `computed.summary` 是 `JSFunction`，函数从 `this.label.value` 与 `this.count.value` 读值。          |
+| `<input v-model="label">`           | 输入节点的 `directives` 包含 `vModel`，表达式为 `this.label.value`。                                |
+| `@click="increment"`                | 按钮的 `events.click.handler` 引用 `this.increment`，函数体在 `methods.increment`。                 |
+| `v-if="count > 0"`、`v-else`        | 两个相邻的段落节点分别带 `vIf` 和 `vElse`。有值时由 `children` 中的 `this.summary.value` 显示摘要。 |
+| `.counter-panel { padding: 12px; }` | 类名保存到节点 `props.class`，规则保存到区块 `css`。                                                |
 
 解析器会区分方法引用、函数调用和内联语句。比如计数器把 `increment` 保存为方法引用；写成 `increment()` 时，事件处理器保存为调用表达式。修改源码后，可用这种差异检查实际读到的事件形态。
 
@@ -57,13 +57,13 @@ const props = defineProps({
 3. 在**预览**确认初始为“尚未计数”，点击显示“点击次数：1”，编辑输入后摘要也更新。
 4. 迁移真实页面时再增加一轮 props、emits、插槽以及初始化行为的验收。一次只增加一类依赖或语法，有问题时在最小文件里复现。
 
-| 现象 | 检查入口 |
-| --- | --- |
-| 普通脚本提示 `setup` 不符合要求 | 对照 `packages/coder/src/templates.ts` 的 Options 模板。 |
-| 组合式脚本提示无法处理顶层变量 | 查看诊断里的 AST 类型，核对该声明是否可以表达为 `ref`、`reactive`、`computed` 或函数。 |
-| 导入后只有标签，组件无法运行 | 核对组件注册、项目依赖及节点 `from`，本地复用区块核对 `filePath`。 |
-| 表单值、循环项或插槽参数不更新 | 检查指令的表达式和作用域，确认 `ref`、props 和 `this.context` 对应正确。 |
-| 样式解析报错 | 缩小到样式段，检查 Sass/CSS 语法与外部样式依赖。 |
+| 现象                            | 检查入口                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| 普通脚本提示 `setup` 不符合要求 | 对照 `packages/coder/src/templates.ts` 的 Options 模板。                               |
+| 组合式脚本提示无法处理顶层变量  | 查看诊断里的 AST 类型，核对该声明是否可以表达为 `ref`、`reactive`、`computed` 或函数。 |
+| 导入后只有标签，组件无法运行    | 核对组件注册、项目依赖及节点 `from`，本地复用区块核对 `filePath`。                     |
+| 表单值、循环项或插槽参数不更新  | 检查指令的表达式和作用域，确认 `ref`、props 和 `this.context` 对应正确。               |
+| 样式解析报错                    | 缩小到样式段，检查 Sass/CSS 语法与外部样式依赖。                                       |
 
 源码从 `packages/parser/src/vue/index.ts` 进入。模板、脚本与导入路径分别见相邻的 `template.ts`、`scripts.ts` / `scriptSetup.ts`、`file.ts`。项目区块导入和 Composition 往返有 `packages/parser/tests/file-import.test.ts`、`composition-roundtrip.test.ts` 与 `composition-dependencies-roundtrip.test.ts` 可对照。
 

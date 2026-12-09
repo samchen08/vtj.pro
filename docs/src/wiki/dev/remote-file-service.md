@@ -16,11 +16,11 @@ node remote-files-server.mjs ./remote-data
 
 该服务仅监听 `127.0.0.1:9540`，首次启动写入一份问候区块。后续重启使用已保存的文件，服务的项目和文件范围固定为 `remote-demo` 与 `remote-greeting`。
 
-| 方法 | 路径 | 返回 |
-| --- | --- | --- |
-| GET | `/projects/remote-demo` | 项目索引。 |
-| GET | `/projects/remote-demo/files/remote-greeting` | 已保存的区块 DSL。 |
-| PUT | 同一文件路径 | 校验区块 ID 和节点数组，持久化完成后返回 `{ "saved": true }`。 |
+| 方法 | 路径                                          | 返回                                                           |
+| ---- | --------------------------------------------- | -------------------------------------------------------------- |
+| GET  | `/projects/remote-demo`                       | 项目索引。                                                     |
+| GET  | `/projects/remote-demo/files/remote-greeting` | 已保存的区块 DSL。                                             |
+| PUT  | 同一文件路径                                  | 校验区块 ID 和节点数组，持久化完成后返回 `{ "saved": true }`。 |
 
 ## 2. 让 Provider 从 HTTP 读文件
 

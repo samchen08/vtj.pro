@@ -7,12 +7,12 @@
   <figcaption>横向滑动查看完整图解</figcaption>
 </figure>
 
-| 开发任务 | 建议入口 |
-| --- | --- |
-| 开发 VTJ 源码、查看脚本或调整 Vite | [CLI 和构建系统](./cli-and-build-system.md) |
-| 将 Vue 组件交付为可安装的区块插件 | [区块插件与设计器扩展](./plugin-system.md#区块插件) |
-| 调整设计器的组件、面板或服务配置 | [区块插件与设计器扩展](./plugin-system.md#设计器扩展) |
-| 运行 UniApp 应用、调整页面与构建目标 | [UniApp 集成](./uni-app-integration.md) |
+| 开发任务                             | 建议入口                                              |
+| ------------------------------------ | ----------------------------------------------------- |
+| 开发 VTJ 源码、查看脚本或调整 Vite   | [CLI 和构建系统](./cli-and-build-system.md)           |
+| 将 Vue 组件交付为可安装的区块插件    | [区块插件与设计器扩展](./plugin-system.md#区块插件)   |
+| 调整设计器的组件、面板或服务配置     | [区块插件与设计器扩展](./plugin-system.md#设计器扩展) |
+| 运行 UniApp 应用、调整页面与构建目标 | [UniApp 集成](./uni-app-integration.md)               |
 
 VTJ 仓库提供独立的示例工程和脚手架模板。查阅 `apps/plugin`、`apps/extension`、`apps/material` 可了解当前仓库中的调试方式，创建独立工程时选择相应的脚手架模板。 [项目设置与脚手架](../started/project-setup-and-scaffolding.md)
 

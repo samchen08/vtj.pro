@@ -24,8 +24,8 @@ npm run dev
 
 ```vue
 <script setup lang="ts">
-defineOptions({ name: 'VNotice' });
-defineProps<{ title: string }>();
+  defineOptions({ name: 'VNotice' });
+  defineProps<{ title: string }>();
 </script>
 
 <template>
@@ -80,10 +80,10 @@ export const descriptions: MaterialDescription[] = [Example, Notice];
 2. 参考模板的 `vtj.config.ts` 核对全局导出名、组件 CSS 与 JS，以及物料描述产物 URL。
 3. 在目标项目配置对应依赖与物料，加载设计器测试一次拖放、改属性和预览。再在目标应用测试最终组件的显示和交互。
 
-| 表现 | 首先核对 |
-| --- | --- |
-| 物料面板中没有组件 | 物料索引、资源路径和组件分类。 |
-| 可以拖入，预览显示空白 | 运行时库是否加载，物料的 `name` 与真实组件导出是否匹配。 |
-| 编辑器设置器能改值，应用没变化 | 组件实际 props 是否与物料配置一致，是否重新发布了页面。 |
+| 表现                           | 首先核对                                                 |
+| ------------------------------ | -------------------------------------------------------- |
+| 物料面板中没有组件             | 物料索引、资源路径和组件分类。                           |
+| 可以拖入，预览显示空白         | 运行时库是否加载，物料的 `name` 与真实组件导出是否匹配。 |
+| 编辑器设置器能改值，应用没变化 | 组件实际 props 是否与物料配置一致，是否重新发布了页面。  |
 
 组件事件、插槽和自定义设置器的完整协议见[低代码物料制作指南](../../guide/base/materials.md)。需要将组件直接交付为低代码区块时，继续看[区块插件](./plugin-system.md)。

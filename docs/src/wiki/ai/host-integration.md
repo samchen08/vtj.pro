@@ -14,7 +14,7 @@ import { withBase } from 'vitepress';
 2. 在现有 `vite.config.ts` 中给 `createDevTools` 传入 `extensionDir: './agent-demo'`，保留其他配置及当前项目使用的导入路径。现有 `plugins` 项的写法如下。
 
 ```ts
-plugins: [createDevTools({ extensionDir: './agent-demo' })]
+plugins: [createDevTools({ extensionDir: './agent-demo' })];
 ```
 
 3. 将以下 `vtj` 配置合并到 `package.json`。项目若已安装其他扩展，另开一个练习项目装这个样例，以免替换其扩展配置。
@@ -44,13 +44,13 @@ plugins: [createDevTools({ extensionDir: './agent-demo' })]
 
 直接创建 `Engine` 时传入 `openApi` 和 `access`。通过设计器扩展接入时，扩展工厂也可以返回这两个选项。`OpenApi` 声明为可选的方法在内置设计器中可能回退到远程 API。独立宿主应逐项验证启用的流程，特别是登录、历史列表及配额提示。
 
-| 流程 | 宿主入口 | 返回与验证 |
-| --- | --- | --- |
-| 登录与初始化 | `Access`、`isLogined`、`getDictOptions`、`getSettings` | 提供当前会话，加载可选模型与平台设置。 |
-| 创建与续聊 | `postTopic`、`postChat` | `postTopic` 返回 `{ topic, chat }`，次轮用 `topicId` 新建 `chat`。稳定的 ID 供流式请求与历史关联。 |
-| 推送增量 | `chatCompletions(topicId, chatId, onChunk, onError)` | 通过 `choices[0].delta.content` 发送文本。推理内容和用量可独立传递。完成调用 `onChunk(null, true)`，出错调用 `onError(error)`，并返回停止函数。 |
-| 持久化及取消 | `saveChat`、`updateTopic`、`saveTrace`、`getTopics`、`getChats`、`removeTopic`、`cancelChat` | 保存会话与执行状态，重开对话能回放完成状态。取消时中止传输并同步该条消息。 |
-| 附件与技能 | `recognitionFile`、`getSkills`、`getHotTopics` | 识别响应提供标题和描述，技能按平台与编码读取。热门需求可返回空数组。 |
+| 流程         | 宿主入口                                                                                     | 返回与验证                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 登录与初始化 | `Access`、`isLogined`、`getDictOptions`、`getSettings`                                       | 提供当前会话，加载可选模型与平台设置。                                                                                                          |
+| 创建与续聊   | `postTopic`、`postChat`                                                                      | `postTopic` 返回 `{ topic, chat }`，次轮用 `topicId` 新建 `chat`。稳定的 ID 供流式请求与历史关联。                                              |
+| 推送增量     | `chatCompletions(topicId, chatId, onChunk, onError)`                                         | 通过 `choices[0].delta.content` 发送文本。推理内容和用量可独立传递。完成调用 `onChunk(null, true)`，出错调用 `onError(error)`，并返回停止函数。 |
+| 持久化及取消 | `saveChat`、`updateTopic`、`saveTrace`、`getTopics`、`getChats`、`removeTopic`、`cancelChat` | 保存会话与执行状态，重开对话能回放完成状态。取消时中止传输并同步该条消息。                                                                      |
+| 附件与技能   | `recognitionFile`、`getSkills`、`getHotTopics`                                               | 识别响应提供标题和描述，技能按平台与编码读取。热门需求可返回空数组。                                                                            |
 
 多数业务请求使用 `{ code, success, message?, data }` 包装。接入真正的 SSE 时，宿主负责缓冲跨网络分片的 `data:` 行，解析后再调用回调。设计器的 `useSSEStream` 负责累计增量、空闲超时和连接中止。可以先用包含中文的分片、仅 usage 的最后一帧、主动取消和异常结束验证传输。
 

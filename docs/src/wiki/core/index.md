@@ -9,14 +9,14 @@ VTJ 用 DSL 表达项目配置、页面和可复用区块。设计器通过模�
   <figcaption>横向滑动查看完整图解</figcaption>
 </figure>
 
-| 层 | 主要职责 | 继续阅读 |
-| --- | --- | --- |
-| 协议与模型 | 描述项目、区块和节点，维护编辑状态及变更事件。 | [项目模型与区块模型](./project-and-block-models.md) |
-| 设计器 | 管理当前编辑文件、模拟器与画布交互，将编辑操作写回模型。 | [画布、拖放与保存](../package/designer-and-renderer.md) |
-| 渲染器 | 将区块 DSL 转为 Vue 组件，管理实例上下文、节点求值和异步区块加载。 | [节点、上下文与加载模式](./rendering-modes.md) |
-| 服务与 Provider | 读写项目和文件，装配应用资源、路由与运行模式。 | [引擎、提供者与服务](./engine-provider-and-service.md) |
-| 解析器 | 把 Vue SFC 解析为区块 DSL，恢复脚本字段、节点和绑定。 | [Vue 导入 DSL](./vue-parser.md) |
-| 代码生成器 | 从区块 DSL 和依赖信息生成 Vue SFC。 | [DSL 生成与发布](./vue-code-generator.md) |
+| 层              | 主要职责                                                           | 继续阅读                                                |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| 协议与模型      | 描述项目、区块和节点，维护编辑状态及变更事件。                     | [项目模型与区块模型](./project-and-block-models.md)     |
+| 设计器          | 管理当前编辑文件、模拟器与画布交互，将编辑操作写回模型。           | [画布、拖放与保存](../package/designer-and-renderer.md) |
+| 渲染器          | 将区块 DSL 转为 Vue 组件，管理实例上下文、节点求值和异步区块加载。 | [节点、上下文与加载模式](./rendering-modes.md)          |
+| 服务与 Provider | 读写项目和文件，装配应用资源、路由与运行模式。                     | [引擎、提供者与服务](./engine-provider-and-service.md)  |
+| 解析器          | 把 Vue SFC 解析为区块 DSL，恢复脚本字段、节点和绑定。              | [Vue 导入 DSL](./vue-parser.md)                         |
+| 代码生成器      | 从区块 DSL 和依赖信息生成 Vue SFC。                                | [DSL 生成与发布](./vue-code-generator.md)               |
 
 设计视图和运行时可以用相同的区块 DSL。应用采用源码模式时，从构建纳入的 Vue 模块加载页面。选平台和构建目标时参照实际模板入口。 [平台实现](../package/platform-implementations.md)
 

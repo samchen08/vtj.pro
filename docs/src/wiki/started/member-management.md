@@ -22,10 +22,10 @@ npm install
 
 已有运行在 `localhost:9527` 的 VTJ Web 项目时，进入该项目根目录即可。把下面两个文件保存到项目根目录。Vue 文件用于复制到设计器，Node 文件用于启动示例接口。
 
-| 文件 | 作用 |
-| --- | --- |
-| <a :href="withBase('/examples/member-management/MemberManagement.vue')" download>MemberManagement.vue</a> | Vue 页面，包含搜索、翻页、新建、编辑与账号切换。 |
-| <a :href="withBase('/examples/member-management/members-server.mjs')" download>members-server.mjs</a> | 零额外依赖的 Node 服务，提供数据、会话、写入校验和可选的静态文件服务。 |
+| 文件                                                                                                      | 作用                                                                   |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| <a :href="withBase('/examples/member-management/MemberManagement.vue')" download>MemberManagement.vue</a> | Vue 页面，包含搜索、翻页、新建、编辑与账号切换。                       |
+| <a :href="withBase('/examples/member-management/members-server.mjs')" download>members-server.mjs</a>     | 零额外依赖的 Node 服务，提供数据、会话、写入校验和可选的静态文件服务。 |
 
 ```sh
 # 终端一，启动示例 API
@@ -43,7 +43,7 @@ API 监听 `127.0.0.1:9530`。开发时页面从 `9527` 调用该 API，服务�
 
 ## 2. 在 VTJ 设计器建立页面
 
-1. 打开 [本地设计器](http://localhost:9527/__vtj__/#/)，在**页面管理**点击 **+**。
+1. 在浏览器打开本地设计器 `http://localhost:9527/__vtj__/#/`，在**页面管理**点击 **+**。
 2. 类型选**页面**。名称填 `MemberManagement`，标题填“成员管理”。此时表单中的路由应为 `/page/member-management`，点击**确定**。
 3. 在页面列表选中“成员管理”，打开右上角的**源码**视图。把编辑器的内容完整替换为下载的 `MemberManagement.vue`，点击源码视图内的**保存**按钮并确认。
 4. 切回**设计**。画布出现标题和两个登录按钮时，说明源码已解析成当前页面的 DSL。可以在 **DSL** 视图里看到页面节点、状态和方法。
@@ -68,12 +68,12 @@ API 监听 `127.0.0.1:9530`。开发时页面从 `9527` 调用该 API，服务�
 
 ![成员管理的查询条件、列表和分页位置](../assets/member-management/03-query-page.png)
 
-| 状态 | 在代码里怎样落地 |
-| --- | --- |
-| 搜索框内的文本 | `keyword` 保存编辑中的值，点击查询时才写入 `appliedKeyword`。 |
-| 当前页与总数 | 接口对匹配数据分页，返回 `{ list, total, page }`。其中 `total` 是筛选后的全量总数。 |
-| 翻页与筛选 | 翻页沿用已应用的条件。新查询从第 1 页开始。 |
-| 等待与失败 | `busy` 控制重复操作。失败时状态区显示接口提示，用户可以重试。 |
+| 状态           | 在代码里怎样落地                                                                    |
+| -------------- | ----------------------------------------------------------------------------------- |
+| 搜索框内的文本 | `keyword` 保存编辑中的值，点击查询时才写入 `appliedKeyword`。                       |
+| 当前页与总数   | 接口对匹配数据分页，返回 `{ list, total, page }`。其中 `total` 是筛选后的全量总数。 |
+| 翻页与筛选     | 翻页沿用已应用的条件。新查询从第 1 页开始。                                         |
+| 等待与失败     | `busy` 控制重复操作。失败时状态区显示接口提示，用户可以重试。                       |
 
 在浏览器 Network 中可观察请求 `GET /members-demo/members?keyword=...&page=...&pageSize=3`。先看返回的 `list` 和 `total`，再检查画布或页面中的表格。
 
@@ -168,12 +168,12 @@ node members-server.mjs --dist dist
 
 点击左侧 **API管理 → 新增**。在**基础信息**填写下表。“备注说明”是必填项，可使用第一列的中文说明。URL 由 `http://127.0.0.1:9530/members-demo` 加上表中的路径组成。
 
-| 备注说明 | 接口名称 | 请求类型 | 路径 | 发送数据类型 |
-| --- | --- | --- | --- | --- |
-| 查询成员 | `visualMemberList` | GET | `/members` | 表单 |
-| 成员演示登录 | `visualMemberSession` | POST | `/session` | JSON |
-| 新建成员 | `visualMemberCreate` | POST | `/members` | JSON |
-| 编辑成员 | `visualMemberUpdate` | PATCH | `/members/:id` | JSON |
+| 备注说明     | 接口名称              | 请求类型 | 路径           | 发送数据类型 |
+| ------------ | --------------------- | -------- | -------------- | ------------ |
+| 查询成员     | `visualMemberList`    | GET      | `/members`     | 表单         |
+| 成员演示登录 | `visualMemberSession` | POST     | `/session`     | JSON         |
+| 新建成员     | `visualMemberCreate`  | POST     | `/members`     | JSON         |
+| 编辑成员     | `visualMemberUpdate`  | PATCH    | `/members/:id` | JSON         |
 
 ![在 API 管理填写查询成员的 GET 方法、调用名称及本地接口 URL](../assets/member-management/visual/02-api-list.png)
 
@@ -187,11 +187,19 @@ node members-server.mjs --dist dist
 
 ```js
 ({
-  token: '', role: '', busy: false, feedback: '',
-  keyword: '', appliedKeyword: '', rows: [], page: 1, total: 0,
-  editId: 0, formOpen: false,
+  token: '',
+  role: '',
+  busy: false,
+  feedback: '',
+  keyword: '',
+  appliedKeyword: '',
+  rows: [],
+  page: 1,
+  total: 0,
+  editId: 0,
+  formOpen: false,
   draft: { name: '', department: '', email: '' }
-})
+});
 ```
 
 ![在页面设置新增 members 状态数据，包含列表、页码与同一份表单草稿](../assets/member-management/visual/05-state.png)
@@ -218,19 +226,19 @@ XContainer（外层，排版方向 column）
 
 标题和提示用 `ElText`，输入框用 `ElInput`，操作用 `ElButton`。选中组件后，在**属性**中点相应属性旁的**绑定变量**图标，将表达式写进**绑定内容**。按钮文字和输入框的 `placeholder` 可直接填普通文本。
 
-| 组件 | 属性或指令 | 要填的值 |
-| --- | --- | --- |
-| 搜索 `ElInput` | **指令 → 双向绑定 → v-model: modelValue** | `this.state.members.keyword` |
-| 姓名、部门、邮箱 `ElInput` | **指令 → 双向绑定 → v-model: modelValue** | `this.state.members.draft.name`、`this.state.members.draft.department`、`this.state.members.draft.email` |
-| `ElTable` | `data` | `this.state.members.rows` |
-| `ElPagination` | `currentPage`、`total` | `this.state.members.page`、`this.state.members.total` |
-| `ElPagination` | `pageSize`、`layout` | 数字 `3`，文本 `total, prev, pager, next` |
-| 查询按钮 | `disabled` | `!this.state.members.role \|\| this.state.members.busy` |
-| 登录、新建、保存、取消、输入框、翻页控件 | `disabled` | `this.state.members.busy` |
-| 新建按钮 | **指令 → v-if** | `this.state.members.role === 'editor'` |
-| 表单容器 | **指令 → v-if** | `this.state.members.formOpen` |
-| 表单标题 `ElText` | **通用属性 → 文本** | `this.state.members.editId ? '编辑成员' : '新建成员'` |
-| 反馈 `ElText` | **通用属性 → 文本** | `this.state.members.feedback` |
+| 组件                                     | 属性或指令                                | 要填的值                                                                                                 |
+| ---------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 搜索 `ElInput`                           | **指令 → 双向绑定 → v-model: modelValue** | `this.state.members.keyword`                                                                             |
+| 姓名、部门、邮箱 `ElInput`               | **指令 → 双向绑定 → v-model: modelValue** | `this.state.members.draft.name`、`this.state.members.draft.department`、`this.state.members.draft.email` |
+| `ElTable`                                | `data`                                    | `this.state.members.rows`                                                                                |
+| `ElPagination`                           | `currentPage`、`total`                    | `this.state.members.page`、`this.state.members.total`                                                    |
+| `ElPagination`                           | `pageSize`、`layout`                      | 数字 `3`，文本 `total, prev, pager, next`                                                                |
+| 查询按钮                                 | `disabled`                                | `!this.state.members.role \|\| this.state.members.busy`                                                  |
+| 登录、新建、保存、取消、输入框、翻页控件 | `disabled`                                | `this.state.members.busy`                                                                                |
+| 新建按钮                                 | **指令 → v-if**                           | `this.state.members.role === 'editor'`                                                                   |
+| 表单容器                                 | **指令 → v-if**                           | `this.state.members.formOpen`                                                                            |
+| 表单标题 `ElText`                        | **通用属性 → 文本**                       | `this.state.members.editId ? '编辑成员' : '新建成员'`                                                    |
+| 反馈 `ElText`                            | **通用属性 → 文本**                       | `this.state.members.feedback`                                                                            |
 
 可把账号提示的**文本**绑定为 `({ editor: '当前身份：编辑员', reader: '当前身份：只读' })[this.state.members.role]`，再加一个 `|| '请先选择账号'` 作为初始提示。部门输入框需要填写“设计”“研发”或“运营”。
 
@@ -242,16 +250,16 @@ XContainer（外层，排版方向 column）
 
 选中组件，切换右侧**事件**，点击对应的事件名，在**事件处理函数**中填入完整的箭头函数。输入框的双向绑定会自动写回状态。分页的 `currentPage` 显示接口确认过的页码，用户选页时由 `current-change` 发起查询，收到响应后才更新页码。
 
-| 组件 | 事件 | 处理函数 |
-| --- | --- | --- |
-| 编辑员登录 | `click` | `() => this.memberAction('login', 'editor')` |
-| 只读登录 | `click` | `() => this.memberAction('login', 'reader')` |
-| 查询 | `click` | `() => this.memberAction('query')` |
-| `ElPagination` | `current-change` | `(page) => this.memberAction('page', page)` |
-| 新建成员 | `click` | `() => this.memberAction('new')` |
-| `ElTable` | `row-click` | `(row) => this.memberAction('edit', row)` |
-| 保存成员 | `click` | `() => this.memberAction('save')` |
-| 取消 | `click` | `() => this.memberAction('cancel')` |
+| 组件           | 事件             | 处理函数                                     |
+| -------------- | ---------------- | -------------------------------------------- |
+| 编辑员登录     | `click`          | `() => this.memberAction('login', 'editor')` |
+| 只读登录       | `click`          | `() => this.memberAction('login', 'reader')` |
+| 查询           | `click`          | `() => this.memberAction('query')`           |
+| `ElPagination` | `current-change` | `(page) => this.memberAction('page', page)`  |
+| 新建成员       | `click`          | `() => this.memberAction('new')`             |
+| `ElTable`      | `row-click`      | `(row) => this.memberAction('edit', row)`    |
+| 保存成员       | `click`          | `() => this.memberAction('save')`            |
+| 取消           | `click`          | `() => this.memberAction('cancel')`          |
 
 ![把查询按钮的 click 事件绑定到 memberAction 的 query 分支](../assets/member-management/visual/09-query-event.png)
 
@@ -271,19 +279,19 @@ XContainer（外层，排版方向 column）
 
 继续出码时，选中本节的页面并点击**发布文件**，生成 `src/views/member-management-visual.vue`。跟着[同源部署步骤](#_6-发布文件、构建并以同源方式运行)构建前，把四个 API 的 URL 改成 `/members-demo/...` 的同源地址。启动 `node members-server.mjs --dist dist` 后，打开 `http://127.0.0.1:9530/#/page/member-management-visual` 验证。
 
-| 现象 | 从哪里查 |
-| --- | --- |
-| 仍然显示表格默认的 Tom | 检查绑定的是 `ElTable.data`，确认 `members.rows` 有返回数据。 |
-| 查到了数据但分页不动 | 同时核对 `total`、`currentPage` 和 `current-change`，确认 GET 请求的 `page` 发生了变化。 |
-| 输入时能看到字符，但查询或保存没有拿到值 | 核对输入框的双向绑定是否指向方法读取的同一个状态字段。 |
-| 保存收到 400、403 或 409 | 依次核对 JSON 请求体和部门值、账号权限、邮箱是否重复。 |
+| 现象                                     | 从哪里查                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 仍然显示表格默认的 Tom                   | 检查绑定的是 `ElTable.data`，确认 `members.rows` 有返回数据。                            |
+| 查到了数据但分页不动                     | 同时核对 `total`、`currentPage` 和 `current-change`，确认 GET 请求的 `page` 发生了变化。 |
+| 输入时能看到字符，但查询或保存没有拿到值 | 核对输入框的双向绑定是否指向方法读取的同一个状态字段。                                   |
+| 保存收到 400、403 或 409                 | 依次核对 JSON 请求体和部门值、账号权限、邮箱是否重复。                                   |
 
 ## 找不到结果时先检查什么
 
-| 现象 | 检查顺序 |
-| --- | --- |
-| 登录后没有成员 | 两个终端是否都保持运行，Network 中 `session` 与 `members` 请求的端口与状态是否正确。 |
-| 源码贴进去了，设计视图没有更新 | 是否点了源码视图的保存并确认，源码是否完整包含模板、脚本和样式。 |
-| 预览正常，应用路由显示空白 | 查看当前文件是否已发布，以及生成的 `src/views/member-management.vue` 是否存在。 |
-| 只读账号没有写按钮 | 可以执行第 5 节的脚本确认 API 同样限制写入。 |
-| 构建后仍请求开发地址 | 确认打开 9530 的应用地址、服务以 `--dist dist` 运行，并加载了本次生成的静态资源。 |
+| 现象                           | 检查顺序                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| 登录后没有成员                 | 两个终端是否都保持运行，Network 中 `session` 与 `members` 请求的端口与状态是否正确。 |
+| 源码贴进去了，设计视图没有更新 | 是否点了源码视图的保存并确认，源码是否完整包含模板、脚本和样式。                     |
+| 预览正常，应用路由显示空白     | 查看当前文件是否已发布，以及生成的 `src/views/member-management.vue` 是否存在。      |
+| 只读账号没有写按钮             | 可以执行第 5 节的脚本确认 API 同样限制写入。                                         |
+| 构建后仍请求开发地址           | 确认打开 9530 的应用地址、服务以 `--dist dist` 运行，并加载了本次生成的静态资源。    |

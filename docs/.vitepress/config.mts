@@ -37,6 +37,7 @@ export default defineConfig({
     ]
   ],
   srcDir: 'src',
+  srcExclude: ['guide/test.md'],
   cacheDir: './cache',
   themeConfig: {
     logo: '/assets/logo.svg',
@@ -52,8 +53,7 @@ export default defineConfig({
     ],
     footer: {
       message: 'Released under the MIT License.',
-      copyright:
-        'Copyright © 2024-present <a href="/llms.txt">VTJ.PRO</a> | <a href="/llms-full.txt">llms-full</a>'
+      copyright: `Copyright © 2024-present VTJ.PRO | <a href="${base}llms.txt">LLMs.txt</a> | <a href="${base}llms-full.txt">LLMs-full.txt</a>`
     },
     outline: {
       level: 'deep',
@@ -62,12 +62,24 @@ export default defineConfig({
   },
   markdown: {
     config(md) {
+      md.core.ruler.after('inline', 'typedoc-underscored-anchors', (state) => {
+        if (!state.env.relativePath?.startsWith('typedoc/')) return;
+
+        // TypeDoc links to literal member names, while VitePress strips the outer underscores.
+        for (const block of state.tokens) {
+          for (const token of block.children ?? []) {
+            if (token.type !== 'link_open') continue;
+            const href = token.attrGet('href');
+            const anchor = href?.match(/^#__([a-z][a-z0-9-]*)__$/i);
+            if (anchor) token.attrSet('href', `#${anchor[1].toLowerCase()}`);
+          }
+        }
+      });
       md.use(containerPreview, { clientOnly: true });
       md.use(componentPreview, { clientOnly: true });
     }
   },
   outDir,
-  ignoreDeadLinks: true,
   vite: {
     resolve: {
       alias: {

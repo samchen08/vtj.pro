@@ -2,11 +2,11 @@
 
 在 Web 设计器里改一句按钮文字，会发生三种不同的操作。Engine 修改并保存编辑模型，预览页的 Provider 读取 DSL 并创建组件，发布时文件服务生成 Vue 文件供应用加载。沿着同一个文件 ID 跟踪这几个动作，就能判断问题出在编辑、文件存储还是应用装配。
 
-| 对象 | 管理的内容 | 常用入口 |
-| --- | --- | --- |
-| `Engine` · `@vtj/designer` | 设计会话、当前文件、物料、画布与编辑历史。 | 打开文件、监听模型变更、保存、发布。 |
-| `Provider` · `@vtj/renderer` | 运行模式、项目资源、组件、业务 API、路由、应用注入和 DSL 缓存。 | `createProvider`、`getRenderComponent`、`createDslRenderer`。 |
-| `Service` · `@vtj/core` | 项目、文件、历史、静态资源、源码转换和发布的接口契约。 | `init`、`getFile`、`saveFile`、`publishFile`。宿主决定实际存储和出码方式。 |
+| 对象                         | 管理的内容                                                      | 常用入口                                                                   |
+| ---------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `Engine` · `@vtj/designer`   | 设计会话、当前文件、物料、画布与编辑历史。                      | 打开文件、监听模型变更、保存、发布。                                       |
+| `Provider` · `@vtj/renderer` | 运行模式、项目资源、组件、业务 API、路由、应用注入和 DSL 缓存。 | `createProvider`、`getRenderComponent`、`createDslRenderer`。              |
+| `Service` · `@vtj/core`      | 项目、文件、历史、静态资源、源码转换和发布的接口契约。          | `init`、`getFile`、`saveFile`、`publishFile`。宿主决定实际存储和出码方式。 |
 
 <figure class="wiki-diagram">
   <div tabindex="0" aria-label="设计器和独立应用的启动流程">
@@ -29,14 +29,14 @@
 
 ### 激活、保存和恢复文件
 
-| 动作 | Engine 中的调用链 | 可以查看的对象 |
-| --- | --- | --- |
-| 在页面管理打开普通页面 | `EVENT_PROJECT_ACTIVED → activeFile → service.getFile`。读取后再次核对选中的 ID，然后创建当前 `BlockModel` 并读取文件历史。 | `project.currentFile` 是文件记录，`engine.current.value` 是当前可编辑区块，`engine.context.value` 指向画布的渲染上下文。 |
-| 改文本、属性、事件等节点数据 | `EVENT_NODE_CHANGE → changeCurrentFile → saveCurrentFile`。把当前区块 `toDsl()` 的结果交给服务保存。 | 画布节点可能已经变化，独立的保存请求和服务返回值仍需检查。 |
-| 增删节点、编辑区块级数据 | `EVENT_BLOCK_CHANGE` 清除当前区块的 Provider DSL 缓存，再调用 `changeFile`。 | 查看区块 DSL、引用它的画布和文件历史。区块列表增删改名会清除该 Provider 的整个 DSL 缓存。 |
-| 改项目配置或文件清单 | `EVENT_PROJECT_CHANGE → saveProject`；文件新增、删除、改名还会触发相应文件操作。 | 对照项目 JSON 与文件 JSON。项目记录中的路由和文件路径可能分别变化。 |
-| 恢复历史版本 | `loadHistory` 通过 `getHistoryItem` 读取快照。文件历史更新并重写对应 DSL，项目历史更新项目模型和项目记录。 | 先辨认**项目历史**与**文件历史**；检查恢复后项目配置或页面内容。 |
-| 发布当前文件 | `EVENT_PROJECT_FILE_PUBLISH → publishCurrent → service.publishFile`。 | 该 Web 页面对应的 Vue 文件。后续由应用构建和部署。 |
+| 动作                         | Engine 中的调用链                                                                                                           | 可以查看的对象                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 在页面管理打开普通页面       | `EVENT_PROJECT_ACTIVED → activeFile → service.getFile`。读取后再次核对选中的 ID，然后创建当前 `BlockModel` 并读取文件历史。 | `project.currentFile` 是文件记录，`engine.current.value` 是当前可编辑区块，`engine.context.value` 指向画布的渲染上下文。 |
+| 改文本、属性、事件等节点数据 | `EVENT_NODE_CHANGE → changeCurrentFile → saveCurrentFile`。把当前区块 `toDsl()` 的结果交给服务保存。                        | 画布节点可能已经变化，独立的保存请求和服务返回值仍需检查。                                                               |
+| 增删节点、编辑区块级数据     | `EVENT_BLOCK_CHANGE` 清除当前区块的 Provider DSL 缓存，再调用 `changeFile`。                                                | 查看区块 DSL、引用它的画布和文件历史。区块列表增删改名会清除该 Provider 的整个 DSL 缓存。                                |
+| 改项目配置或文件清单         | `EVENT_PROJECT_CHANGE → saveProject`；文件新增、删除、改名还会触发相应文件操作。                                            | 对照项目 JSON 与文件 JSON。项目记录中的路由和文件路径可能分别变化。                                                      |
+| 恢复历史版本                 | `loadHistory` 通过 `getHistoryItem` 读取快照。文件历史更新并重写对应 DSL，项目历史更新项目模型和项目记录。                  | 先辨认**项目历史**与**文件历史**；检查恢复后项目配置或页面内容。                                                         |
+| 发布当前文件                 | `EVENT_PROJECT_FILE_PUBLISH → publishCurrent → service.publishFile`。                                                       | 该 Web 页面对应的 Vue 文件。后续由应用构建和部署。                                                                       |
 
 打开编辑文件使用的是 Engine 的 `service.getFile`。渲染嵌套区块时才会经过设计态 Provider 的读取缓存。源自 `raw` 记录的页面走源码文件流程。画布如何响应节点树和区块级变更见[设计器](../package/designer-and-renderer.md)，文件路径见[文件、保存与发布](./workspace-files.md)。
 
@@ -50,12 +50,12 @@
 
 ### 给定文件 ID，最终会加载什么
 
-| 模式 | 页面如何取得组件 | 常见入口 |
-| --- | --- | --- |
-| `Design` | 画布取 Engine 当前区块的响应式 DSL，调用 `createDslRenderer` 并接入设计器标记。 | 本地设计器的**设计**视图。 |
-| `Runtime` | `getRenderComponent(id)` 查项目文件记录，再从 `getDsl(file.id)` 取 DSL 并创建组件。 | 本地 Web 的**预览**页或依赖服务动态加载页面的应用。 |
-| `Raw` | `getRenderComponent(id)` 通过文件路径在模块表内找 Vue 模块，取模块的 `default`。找不到时开发环境可显示启动组件，生产返回空结果。 | Web 脚手架运行已发布的 Vue 页面。 |
-| `VNode` | 底层创建虚拟节点时使用的上下文模式。 | 渲染器辅助逻辑。 |
+| 模式      | 页面如何取得组件                                                                                                                 | 常见入口                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `Design`  | 画布取 Engine 当前区块的响应式 DSL，调用 `createDslRenderer` 并接入设计器标记。                                                  | 本地设计器的**设计**视图。                          |
+| `Runtime` | `getRenderComponent(id)` 查项目文件记录，再从 `getDsl(file.id)` 取 DSL 并创建组件。                                              | 本地 Web 的**预览**页或依赖服务动态加载页面的应用。 |
+| `Raw`     | `getRenderComponent(id)` 通过文件路径在模块表内找 Vue 模块，取模块的 `default`。找不到时开发环境可显示启动组件，生产返回空结果。 | Web 脚手架运行已发布的 Vue 页面。                   |
+| `VNode`   | 底层创建虚拟节点时使用的上下文模式。                                                                                             | 渲染器辅助逻辑。                                    |
 
 应用按 ID 加载时，Provider 都先检查项目是否有对应的页面或区块记录。业务页面只有一份 Vue 文件或一份 DSL，仍需能从项目索引定位；已有完整 DSL 时，直接调用 `createDslRenderer(dsl)` 可以单独验证渲染。
 
@@ -65,11 +65,11 @@
 
 ### 三处缓存意味着什么
 
-| 层级 | 保存什么 | 更新后怎样验证 |
-| --- | --- | --- |
-| `LocalService.getFile` | 同一文件 ID 正在进行的请求。请求结束即清掉这一层记录。 | 连续打开、关闭、再打开已保存文件，核对服务读到的新内容。 |
-| `Provider.getDsl` | 成功读取的区块 DSL，按文件 ID 缓存。缓存未命中时查模块表，再回退 `service.getFile`；服务读不到的结果可以重试。 | 用同一个 Provider 调 `clearDslCache(id)` 后再次读取。清除缓存后如果仍使用模块表里的 JSON，要核对它的内容是否已更新。 |
-| 渲染器 loader | 嵌套区块的加载结果和异步组件定义。 | 已挂载的旧实例可重新打开预览或重建。清除 Provider 缓存只影响后续查找。 |
+| 层级                   | 保存什么                                                                                                       | 更新后怎样验证                                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `LocalService.getFile` | 在同一个 `LocalService` 实例内合并同一文件 ID 的并行读取。请求结束即清掉记录。                                 | 连续打开、关闭、再打开已保存文件，核对服务读到的新内容。                                                             |
+| `Provider.getDsl`      | 成功读取的区块 DSL，按文件 ID 缓存。缓存未命中时查模块表，再回退 `service.getFile`；服务读不到的结果可以重试。 | 用同一个 Provider 调 `clearDslCache(id)` 后再次读取。清除缓存后如果仍使用模块表里的 JSON，要核对它的内容是否已更新。 |
+| 渲染器 loader          | 嵌套区块的加载结果和异步组件定义。                                                                             | 已挂载的旧实例可重新打开预览或重建。清除 Provider 缓存只影响后续查找。                                               |
 
 `getDslByUrl` 使用单独的 URL 请求缓存。`clearDslCache(id)` 作用于本地文件 ID 对应的缓存。不同项目采用同一个自定义服务实例时，应用仍需用项目范围区分文件记录。切换项目前后应验证同 ID 文件的读取结果。
 
@@ -79,12 +79,12 @@
 
 `Service` 定义的是 VTJ 项目文件能力。页面查询成员或提交表单时，调用的是 Provider 装配的 `$apis` 或 `adapter.request`。如果修改了应用里的业务 API 地址，先查项目 API 配置和请求适配器。保存页面遇到失败时，查文件服务。
 
-| 实现 | 适合的场景 | 数据与能力 |
-| --- | --- | --- |
-| `LocalService` | 本地 Vite 开发和设计器。 | 调用 DevTools 中间件，由本地仓储保存项目、DSL、物料及历史。源码转换和发布也转给本地服务。 |
-| `MemoryService` | 嵌入示例、单元测试、验证加载流程。 | 项目和文件存在实例内，重新创建实例后失去数据。`createMemoryService()` 返回共享实例。 |
-| `StorageService` | 同源浏览器内的原型。 | 数据写入浏览器本地存储。不同浏览器各自保留。 |
-| 自定义实现 | 团队在线编辑、受控存储或运行时页面托管。 | 按宿主实际调用补齐读取、保存、历史、静态文件和发布。服务端按项目验证身份与权限。 |
+| 实现             | 适合的场景                               | 数据与能力                                                                                |
+| ---------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `LocalService`   | 本地 Vite 开发和设计器。                 | 调用 DevTools 中间件，由本地仓储保存项目、DSL、物料及历史。源码转换和发布也转给本地服务。 |
+| `MemoryService`  | 嵌入示例、单元测试、验证加载流程。       | 项目和文件存在实例内，重新创建实例后失去数据。`createMemoryService()` 返回共享实例。      |
+| `StorageService` | 同源浏览器内的原型。                     | 数据写入浏览器本地存储。不同浏览器各自保留。                                              |
+| 自定义实现       | 团队在线编辑、受控存储或运行时页面托管。 | 按宿主实际调用补齐读取、保存、历史、静态文件和发布。服务端按项目验证身份与权限。          |
 
 `MemoryService` 和 `StorageService` 都继承 `BaseService`，其中部分转换和发布方法仍走默认的本地 HTTP 实现。用这两个服务做纯运行时原型时，直接操作它们已提供的项目和文件方法。要在原型中启用源码与发布功能，需要接上对应服务。可选的 `getBackendCapabilities` 与 `getBackendDraft` 用来声明独立的后端建模能力，草稿与前端项目 DSL 分开。
 
@@ -92,13 +92,13 @@
 
 `LocalService.saveFile(dsl)` 从 `BaseService` 的请求函数发出默认地址 `POST /__vtj__/api/saveFile.json`，JSON 请求体形如 `{ "type": "saveFile", "data": { … } }`。DevTools 根据请求体的 `type` 交给 controller，再由本地服务的 JSON 仓储按 DSL 的 ID 写入区块目录。替换应用基路径或 DevTools 配置时，以实际请求地址为准。
 
-| 要找的内容 | 本地默认 Web 位置或可观测结果 |
-| --- | --- |
-| `init` / `saveProject` | `.vtj/projects/<项目 ID>.json`。本地 `init` 优先使用宿主 `package.json` 的 `vtj.id`，否则用包名。 |
-| `getFile` / `saveFile` | `.vtj/files/<文件 ID>.json`。内容是区块 DSL。 |
-| `saveMaterials` | `.vtj/materials/<项目 ID>.json`。生成器可以用这里的物料映射解析组件来源。 |
-| `genVueContent` / `parseVue` | 分别返回 Vue 源码文本和区块 DSL。源码视图用它们显示或导入当前区块。 |
-| `publishFile` | 按 ID 读取已保存的 DSL，以项目和物料上下文出码，写入 `src/views/` 或 `src/components/`。 |
+| 要找的内容                   | 本地默认 Web 位置或可观测结果                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `init` / `saveProject`       | `.vtj/projects/<项目 ID>.json`。本地 `init` 优先使用宿主 `package.json` 的 `vtj.id`，否则用包名。 |
+| `getFile` / `saveFile`       | `.vtj/files/<文件 ID>.json`。内容是区块 DSL。                                                     |
+| `saveMaterials`              | `.vtj/materials/<项目 ID>.json`。生成器可以用这里的物料映射解析组件来源。                         |
+| `genVueContent` / `parseVue` | 分别返回 Vue 源码文本和区块 DSL。源码视图用它们显示或导入当前区块。                               |
+| `publishFile`                | 按 ID 读取已保存的 DSL，以项目和物料上下文出码，写入 `src/views/` 或 `src/components/`。          |
 
 中间件的 JSON 响应包括 `code`、`success`、`msg`、`data`。本地客户端以 `code === 0` 判成功，正常返回解包后的 `data`。有些失败响应的 HTTP 状态仍是 200。`LocalService.init` 捕获请求错误后返回空对象，`saveFile` 捕获后返回 `false`。所以看到空项目，或画布显示了修改结果时，可以用调用响应和实际文件确认存储到了哪一步。
 
@@ -196,12 +196,12 @@ JS
 
 先按宿主要提供的功能列出调用，再从最小链路接起。运行时通常只需要项目和文件读取，设计器还需要编辑、历史和发布能力。
 
-| 宿主要提供的功能 | 实现并验收什么 |
-| --- | --- |
-| 运行时动态载入 | `init` 能按项目返回索引，`getFile` 能按项目和文件 ID 返回 DSL。验证至少一个页面与它引用的区块。 |
-| 设计器编辑 | 在设计器扩展传入服务，覆盖项目、文件及历史方法。验证改动、关闭再打开、重启后读取与历史恢复。 |
-| 源码编辑与发布 | 接上 `genVueContent`、`parseVue`、`publishFile` 或整项目的 `publish`。核对生成结果、发布路径，以及应用实际加载的版本。 |
-| 项目文件与业务请求都要换 | 文件请求实现 `Service`，业务请求配置 Provider 的 `adapter`。两条链路分别验证请求目标、凭据和失败反馈。 |
+| 宿主要提供的功能         | 实现并验收什么                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| 运行时动态载入           | `init` 能按项目返回索引，`getFile` 能按项目和文件 ID 返回 DSL。验证至少一个页面与它引用的区块。                        |
+| 设计器编辑               | 在设计器扩展传入服务，覆盖项目、文件及历史方法。验证改动、关闭再打开、重启后读取与历史恢复。                           |
+| 源码编辑与发布           | 接上 `genVueContent`、`parseVue`、`publishFile` 或整项目的 `publish`。核对生成结果、发布路径，以及应用实际加载的版本。 |
+| 项目文件与业务请求都要换 | 文件请求实现 `Service`，业务请求配置 Provider 的 `adapter`。两条链路分别验证请求目标、凭据和失败反馈。                 |
 
 本地 Web 预览入口会独立创建 `LocalService`。如果在设计器扩展里给 Engine 传入了自定义服务，预览入口也需要能读到同一份项目与文件。接入时分别打开设计器和独立预览，比较两个入口的项目 ID、文件 ID 及读取来源。
 
@@ -209,14 +209,14 @@ JS
 
 ### 按第一处异常排查
 
-| 症状 | 先看什么 |
-| --- | --- |
-| 设计器启动后项目是空的 | `init` 的 JSON 响应、项目 ID 和平台。LocalService 请求失败时可能交给 Engine 一个空对象。 |
-| 画布刚改就生效，重开后恢复旧值 | Engine 是否发了 `saveFile`，服务是否成功写入正确 ID，刷新后读到哪份 JSON。 |
-| 直接渲染 DSL 正常，路由打不开 | Provider 的项目记录、路由元数据与 `filePath`，以及 Raw 模式的源模块键。 |
-| 修改区块后其他引用仍显示旧内容 | 当前 Provider 的 DSL 缓存、嵌套 loader 的组件，以及模块表里的 JSON 是否已更新。 |
+| 症状                                   | 先看什么                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 设计器启动后项目是空的                 | `init` 的 JSON 响应、项目 ID 和平台。LocalService 请求失败时可能交给 Engine 一个空对象。 |
+| 画布刚改就生效，重开后恢复旧值         | Engine 是否发了 `saveFile`，服务是否成功写入正确 ID，刷新后读到哪份 JSON。               |
+| 直接渲染 DSL 正常，路由打不开          | Provider 的项目记录、路由元数据与 `filePath`，以及 Raw 模式的源模块键。                  |
+| 修改区块后其他引用仍显示旧内容         | 当前 Provider 的 DSL 缓存、嵌套 loader 的组件，以及模块表里的 JSON 是否已更新。          |
 | 已出码的组件报 `Can not find provider` | 当前 Vue 应用是否在挂载前 `app.use(provider)`。iframe 或多应用应核对出问题的那一个实例。 |
-| 发布成功后应用仍跑旧版 | 对照真实输出路径、Raw 模块表和本次部署的构建产物。 |
+| 发布成功后应用仍跑旧版                 | 对照真实输出路径、Raw 模块表和本次部署的构建产物。                                       |
 
 源码入口为 `packages/designer/src/framework/engine.ts` 的 `init`、`activeFile`、`bindEvents`，以及 `packages/renderer/src/provider/provider.ts` 的 `load`、`install` 和 `getRenderComponent`。文件契约见 `packages/core/src/protocols/service.ts`。本地请求可从 `packages/renderer/src/services/{base,local}.ts` 追到 `packages/local/src/{plugin,controller,service}.ts`。
 

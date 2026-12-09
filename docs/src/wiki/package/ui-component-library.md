@@ -20,27 +20,27 @@
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
-import { XPicker } from '@vtj/ui';
-import 'element-plus/dist/index.css';
-import 'vxe-table/es/style.css';
-import '@vtj/ui/dist/style.css';
+  import { ref } from 'vue';
+  import { XPicker } from '@vtj/ui';
+  import 'element-plus/dist/index.css';
+  import 'vxe-table/es/style.css';
+  import '@vtj/ui/dist/style.css';
 
-const userId = ref<number>();
-const columns = [
-  { field: 'id', title: '编号' },
-  { field: 'name', title: '姓名' }
-];
+  const userId = ref<number>();
+  const columns = [
+    { field: 'id', title: '编号' },
+    { field: 'name', title: '姓名' }
+  ];
 
-async function loadUsers() {
-  return {
-    list: [
-      { id: 1, name: '张三' },
-      { id: 2, name: '李四' }
-    ],
-    total: 2
-  };
-}
+  async function loadUsers() {
+    return {
+      list: [
+        { id: 1, name: '张三' },
+        { id: 2, name: '李四' }
+      ],
+      total: 2
+    };
+  }
 </script>
 
 <template>

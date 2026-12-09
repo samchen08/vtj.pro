@@ -12,7 +12,7 @@
 
 ## 文档标签索引
 
-### [api.md](./api.md) - VTJ API 管理指南
+### [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md) - VTJ API 管理指南
 
 **简介:** 详细介绍 VTJ 平台中 API 接口的完整生命周期管理，包括如何通过设计器配置 API、API 的完整字段结构、请求配置选项、Mock 数据设置，以及在组件中如何通过 `__apis` 调用接口。涵盖路径参数、查询参数的正确使用方式，以及 JSONP、请求拦截等特殊场景。
 
@@ -43,7 +43,7 @@
 
 ---
 
-### [block.md](./block.md) - 区块管理指南
+### [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md) - 区块管理指南
 
 **简介:** 说明 VTJ 中区块（Block）的三种来源类型（Schema、UrlSchema、Plugin），区块的创建、编辑、删除操作流程，以及区块在页面中的引用方式。同时介绍区块的代码生成规则和与页面的区别，帮助理解如何实现组件的跨页面复用。
 
@@ -74,7 +74,7 @@
 
 ---
 
-### [chart.md](./chart.md) - 图表库使用指南
+### [chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md) - 图表库使用指南
 
 **简介:** 介绍 `@vtj/charts` 图表库的完整使用方法，包括基于 ECharts 封装的 `XChart` 通用图表组件和 `XMapChart` 地图图表组件。涵盖组件 Props、事件监听、响应式 Option 更新、组合式 API（useChart、useMapChart），以及柱状图、折线图、饼图、地图等常用图表类型的配置示例。
 
@@ -105,7 +105,7 @@
 
 ---
 
-### [coder.md](./coder.md) - Vue 代码编写约定
+### [coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md) - Vue 代码编写约定
 
 **简介:** 定义 AI 生成 Vue 组件代码时必须遵循的严格规范，确保输出内容能被 `@vtj/parser` 无损解析为 DSL。包括强制使用 Composition API、响应式状态命名（`__state`、`__props`、`__emit`）、全局 API 映射表、模板指令使用规范、Import 导入约定，以及明确的禁止事项清单。
 
@@ -136,7 +136,7 @@
 
 ---
 
-### [env.md](./env.md) - 环境变量指南
+### [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md) - 环境变量指南
 
 **简介:** 讲解 VTJ 平台中环境变量的配置和使用方式，支持开发（development）和生产（production）双环境值存储。介绍如何通过 `createEnv` 工具创建环境变量、`getEnv` 查询配置，以及在组件中通过 `__provider.env` 运行时访问环境变量，适用于 API 地址、功能开关、第三方 Key 等场景。
 
@@ -167,7 +167,7 @@
 
 ---
 
-### [globals.md](./globals.md) - 全局 API 使用指南
+### [globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md) - 全局 API 使用指南
 
 **简介:** 详细说明 `@vtj/renderer` 提供的全局变量及其在 Vue 组件中的使用方式。这些变量由框架自动注入，包括 `__store`（Pinia 状态）、`__request`（HTTP 请求）、`__libs`（第三方库集合）、`__apis`（接口集合）、`__access`（权限控制）等，涵盖权限判断、登录管理、动态请求、跨 UI 库调用等典型场景。
 
@@ -198,7 +198,7 @@
 
 ---
 
-### [i18n.md](./i18n.md) - 国际化指南
+### [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md) - 国际化指南
 
 **简介:** 介绍 VTJ 平台的国际化（i18n）配置和使用方法，基于 vue-i18n 的 Composition API 模式。包括如何通过 `createI18nMessage` 创建中英文对照词条、词条 Key 的命名规范（点号分层）、在模板和 script 中使用 `__i18n.t()` 进行翻译，以及插值参数、数字格式化、日期格式化等高级功能。
 
@@ -229,7 +229,7 @@
 
 ---
 
-### [icons.md](./icons.md) - 图标库使用指南
+### [icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md) - 图标库使用指南
 
 **简介:** 全面介绍 `@vtj/icons` 图标库的四种图标来源（SVG 组件、Iconfont 图标、Element Plus 图标、Assets 图标），以及全局注册和按需导入两种使用方式。详细说明 `XIcon` 组件的用法，包括 `icon` 和 `src` 属性的区别、size/color 控制、动态图标切换，并提供完整的图标分类列表。
 
@@ -260,7 +260,7 @@
 
 ---
 
-### [page.md](./page.md) - 页面管理指南
+### [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) - 页面管理指南
 
 **简介:** 讲解 VTJ 中页面的三种类型（page、dir、layout）及其路由行为，页面树的创建、编辑、删除操作流程，以及路由体系和菜单生成规则。涵盖特殊属性如 KeepAlive 缓存、mask 内嵌母版、hidden 隐藏菜单、raw 源码模式，以及 UniApp 平台的专属字段（needLogin、style）。
 
@@ -291,7 +291,7 @@
 
 ---
 
-### [settings.md](./settings.md) - 应用设置指南
+### [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) - 应用设置指南
 
 **简介:** 详细介绍 VTJ 应用级别的全局配置项，覆盖三大类：全局配置（CSS、Pinia Store、Access 权限控制、Enhance 增强）、请求配置（Axios 基础配置、请求拦截器、响应拦截器）、路由守卫（beforeEach 前置守卫、afterEach 后置守卫）。说明渲染引擎的严格初始化顺序及各配置项的依赖关系。
 
@@ -322,7 +322,7 @@
 
 ---
 
-### [tools.md](./tools.md) - 设计器工具方法说明
+### [tools.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md) - 设计器工具方法说明
 
 **简介:** 汇总 AI 在 VTJ 设计器中可调用的所有工具方法（Tools），包括页面管理（createPage、updatePage、removePage）、区块管理（createBlock、getBlocks）、API 管理（setApi、getApis）、全局配置（setGlobalCss、setGlobalStore 等）、环境变量、国际化、UniApp 配置等。提供标准的 JSON 调用格式和典型工作流程建议。
 
@@ -353,7 +353,7 @@
 
 ---
 
-### [ui.md](./ui.md) - UI 组件库使用指南
+### [ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md) - UI 组件库使用指南
 
 **简介:** 全面介绍 `@vtj/ui` 企业级 UI 组件库的核心组件和使用规范，包括 XGrid 数据表格（基于 VXE Table）、XForm 表单、XField 字段、XDialog 对话框、XActionBar 操作栏、XQueryForm 查询表单、XContainer 布局容器等。同时说明 Hooks 工具（useIcon、useLoader）、Adapter 适配器系统，以及完整的 CRUD 页面示例。
 
@@ -384,7 +384,7 @@
 
 ---
 
-### [uni.md](./uni.md) - UniApp 全局配置指南
+### [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) - UniApp 全局配置指南
 
 **简介:** 专门针对 UniApp 平台的全局配置文档，介绍如何通过 `setUniConfig` 工具配置 manifest.json（应用配置）、pages.json（页面路由配置）、全局 CSS，以及应用生命周期函数（onLaunch、onShow、onHide、onError 等）。说明配置在运行时的注入流程和仅 UniApp 平台生效的限制条件。
 
@@ -415,7 +415,7 @@
 
 ---
 
-### [utils.md](./utils.md) - 工具库使用指南
+### [utils.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/utils.md) - 工具库使用指南
 
 **简介:** 介绍 `@vtj/utils` 通用工具库的完整功能模块，包括 HTTP 请求封装（request、createApi、useApi）、本地存储（storage 支持过期机制）、Cookie 操作、URL 解析与拼接、文件下载、日志模块、动态脚本加载、JSONP 跨域请求、客户端环境检测、requestAnimationFrame 封装等。提供典型工作流程示例，如数据获取与展示、文件上传与下载。
 
@@ -491,42 +491,42 @@
 **场景 1:用户问"如何调用接口"**
 
 - 匹配标签:`API管理`、`HTTP请求`、`接口调用`
-- 推荐文档:[api.md](./api.md)、[globals.md](./globals.md)、[utils.md](./utils.md)
+- 推荐文档:[api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)、[globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md)、[utils.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/utils.md)
 
 **场景 2:用户问"如何使用表格组件"**
 
 - 匹配标签:`XGrid表格`、`UI组件库`
-- 推荐文档:[ui.md](./ui.md)
+- 推荐文档:[ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md)
 
 **场景 3:用户问"如何配置多语言"**
 
 - 匹配标签:`国际化`、`词条管理`
-- 推荐文档:[i18n.md](./i18n.md)
+- 推荐文档:[i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)
 
 **场景 4:用户问"如何设置环境变量"**
 
 - 匹配标签:`环境变量`、`双环境配置`
-- 推荐文档:[env.md](./env.md)
+- 推荐文档:[env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)
 
 **场景 5:用户问"如何生成 Vue 代码"**
 
 - 匹配标签:`代码规范`、`Composition API`、`parser解析`
-- 推荐文档:[coder.md](./coder.md)
+- 推荐文档:[coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md)
 
 **场景 6:用户问"如何使用图表"**
 
 - 匹配标签:`图表库`、`ECharts`、`XChart组件`
-- 推荐文档:[chart.md](./chart.md)
+- 推荐文档:[chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md)
 
 **场景 7:用户问"如何配置路由守卫"**
 
 - 匹配标签:`路由守卫`、`beforeEach`、`应用设置`
-- 推荐文档:[settings.md](./settings.md)
+- 推荐文档:[settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)
 
 **场景 8:用户问"如何使用图标"**
 
 - 匹配标签:`图标库`、`XIcon组件`
-- 推荐文档:[icons.md](./icons.md)
+- 推荐文档:[icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md)
 
 ---
 
@@ -546,86 +546,86 @@
 
 | 意图                | 工具方法                                              | 参考文档             |
 | ------------------- | ----------------------------------------------------- | -------------------- |
-| 查看页面树/菜单结构 | [`getMenus`](./tools.md#getmenus--获取页面菜单树)     | [page.md](./page.md) |
-| 获取所有页面列表    | [`getPages`](./tools.md#getpages--获取所有页面)       | [page.md](./page.md) |
-| 新建页面            | [`createPage`](./tools.md#createpage--创建页面)       | [page.md](./page.md) |
-| 修改页面信息        | [`updatePage`](./tools.md#updatepage--更新页面信息)   | [page.md](./page.md) |
-| 调整页面层级/父级   | [`movePage`](./tools.md#movepage--移动页面层级)       | [page.md](./page.md) |
-| 删除页面            | [`removePage`](./tools.md#removepage--删除页面)       | [page.md](./page.md) |
-| 设为首页            | [`setHomepage`](./tools.md#sethomepage--设置应用主页) | [page.md](./page.md) |
+| 查看页面树/菜单结构 | [`getMenus`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)     | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 获取所有页面列表    | [`getPages`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 新建页面            | [`createPage`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 修改页面信息        | [`updatePage`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)   | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 调整页面层级/父级   | [`movePage`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 删除页面            | [`removePage`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
+| 设为首页            | [`setHomepage`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md) | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md) |
 
 ## 二、区块管理
 
 | 意图         | 工具方法                                              | 参考文档               |
 | ------------ | ----------------------------------------------------- | ---------------------- |
-| 查看所有区块 | [`getBlocks`](./tools.md#getblocks--获取所有区块)     | [block.md](./block.md) |
-| 创建区块     | [`createBlock`](./tools.md#createblock--创建区块)     | [block.md](./block.md) |
-| 修改区块信息 | [`updateBlock`](./tools.md#updateblock--更新区块信息) | [block.md](./block.md) |
-| 删除区块     | [`removeBlock`](./tools.md#removeblock--删除区块)     | [block.md](./block.md) |
+| 查看所有区块 | [`getBlocks`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)     | [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md) |
+| 创建区块     | [`createBlock`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)     | [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md) |
+| 修改区块信息 | [`updateBlock`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md) | [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md) |
+| 删除区块     | [`removeBlock`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)     | [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md) |
 
 ## 三、API 接口管理
 
 | 意图           | 工具方法                                            | 参考文档                                       |
 | -------------- | --------------------------------------------------- | ---------------------------------------------- |
-| 查看所有接口   | [`getApis`](./tools.md#getapis--获取接口列表)       | [api.md](./api.md)                             |
-| 新建/更新接口  | [`setApi`](./tools.md#setapi--新增或更新接口)       | [api.md](./api.md)                             |
-| 删除单个接口   | [`removeApi`](./tools.md#removeapi--删除接口)       | [api.md](./api.md)                             |
-| 批量删除接口   | [`removeApis`](./tools.md#removeapis--批量删除接口) | [api.md](./api.md)                             |
-| 组件中调用接口 | → 用 `__apis.xxx()`                                 | [api.md](./api.md)、[globals.md](./globals.md) |
+| 查看所有接口   | [`getApis`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)                             |
+| 新建/更新接口  | [`setApi`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)                             |
+| 删除单个接口   | [`removeApi`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)                             |
+| 批量删除接口   | [`removeApis`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md) | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)                             |
+| 组件中调用接口 | → 用 `__apis.xxx()`                                 | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)、[globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md) |
 
 ## 四、文件与运行时操作
 
 | 意图                  | 工具方法                                                                      |
 | --------------------- | ----------------------------------------------------------------------------- |
-| 打开（激活）页面/区块 | [`active`](./tools.md#active--打开文件)                                       |
-| 获取当前打开文件信息  | [`getCurrentFile`](./tools.md#getcurrentfile--获取当前文件信息)               |
-| 获取当前文件 Vue 源码 | [`getCurrentFileContent`](./tools.md#getcurrentfilecontent--获取当前文件源码) |
-| 刷新运行时、检测错误  | [`refresh`](./tools.md#refresh--刷新运行时)                                   |
-| 获取选中节点路径      | [`getNodeSelected`](./tools.md#getnodeselected--获取当前选中节点路径)         |
+| 打开（激活）页面/区块 | [`active`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)                                       |
+| 获取当前打开文件信息  | [`getCurrentFile`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)               |
+| 获取当前文件 Vue 源码 | [`getCurrentFileContent`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md) |
+| 刷新运行时、检测错误  | [`refresh`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)                                   |
+| 获取选中节点路径      | [`getNodeSelected`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)         |
 
 ## 五、全局配置
 
 | 意图                         | 工具方法                                                        | 参考文档                     |
 | ---------------------------- | --------------------------------------------------------------- | ---------------------------- |
-| 全局 CSS                     | `getGlobalCss` / `setGlobalCss`                                 | [settings.md](./settings.md) |
-| Pinia Store（vue3 状态管理） | `getGlobalStore` / `setGlobalStore`                             | [settings.md](./settings.md) |
-| 权限控制配置                 | `getGlobalAccess` / `setGlobalAccess`                           | [settings.md](./settings.md) |
-| Axios 请求基础配置           | `getGlobalAxios` / `setGlobalAxios`                             | [settings.md](./settings.md) |
-| 请求拦截器                   | `getGlobalRequestInterceptor` / `setGlobalRequestInterceptor`   | [settings.md](./settings.md) |
-| 响应拦截器                   | `getGlobalResponseInterceptor` / `setGlobalResponseInterceptor` | [settings.md](./settings.md) |
-| 路由前置守卫                 | `getGlobalBeforeEach` / `setGlobalBeforeEach`                   | [settings.md](./settings.md) |
-| 路由后置守卫                 | `getGlobalAfterEach` / `setGlobalAfterEach`                     | [settings.md](./settings.md) |
+| 全局 CSS                     | `getGlobalCss` / `setGlobalCss`                                 | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| Pinia Store（vue3 状态管理） | `getGlobalStore` / `setGlobalStore`                             | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 权限控制配置                 | `getGlobalAccess` / `setGlobalAccess`                           | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| Axios 请求基础配置           | `getGlobalAxios` / `setGlobalAxios`                             | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 请求拦截器                   | `getGlobalRequestInterceptor` / `setGlobalRequestInterceptor`   | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 响应拦截器                   | `getGlobalResponseInterceptor` / `setGlobalResponseInterceptor` | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 路由前置守卫                 | `getGlobalBeforeEach` / `setGlobalBeforeEach`                   | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 路由后置守卫                 | `getGlobalAfterEach` / `setGlobalAfterEach`                     | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
 
-> 所有 set 类配置传入 **JS 函数代码字符串**，详见 [settings.md](./settings.md)。
+> 所有 set 类配置传入 **JS 函数代码字符串**，详见 [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)。
 
 ## 六、环境变量管理
 
 | 意图             | 工具方法                                        | 参考文档                                       |
 | ---------------- | ----------------------------------------------- | ---------------------------------------------- |
-| 查看所有环境变量 | [`getEnv`](./env.md#getenv--获取所有环境变量)   | [env.md](./env.md)                             |
-| 新增环境变量     | [`createEnv`](./env.md#createenv--新增环境变量) | [env.md](./env.md)                             |
-| 删除环境变量     | [`removeEnv`](./env.md#removeenv--删除环境变量) | [env.md](./env.md)                             |
-| 组件中访问       | → `__provider.env.变量名`                       | [env.md](./env.md)、[globals.md](./globals.md) |
+| 查看所有环境变量 | [`getEnv`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)   | [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)                             |
+| 新增环境变量     | [`createEnv`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md) | [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)                             |
+| 删除环境变量     | [`removeEnv`](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md) | [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)                             |
+| 组件中访问       | → `__provider.env.变量名`                       | [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)、[globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md) |
 
 ## 七、国际化 i18n
 
 | 意图           | 工具方法                                     | 参考文档                                         |
 | -------------- | -------------------------------------------- | ------------------------------------------------ |
-| 查看所有词条   | `getI18nMessage`                             | [i18n.md](./i18n.md)                             |
-| 新增词条       | `createI18nMessage`                          | [i18n.md](./i18n.md)                             |
-| 删除词条       | `removeI18nMessage`                          | [i18n.md](./i18n.md)                             |
-| 组件中使用翻译 | → `__i18n.t('key')` | [i18n.md](./i18n.md)、[globals.md](./globals.md) |
+| 查看所有词条   | `getI18nMessage`                             | [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)                             |
+| 新增词条       | `createI18nMessage`                          | [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)                             |
+| 删除词条       | `removeI18nMessage`                          | [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)                             |
+| 组件中使用翻译 | → `__i18n.t('key')` | [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)、[globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md) |
 
 ## 八、UniApp 专属
 
 | 意图                       | 工具方法/参数                           | 参考文档           |
 | -------------------------- | --------------------------------------- | ------------------ |
-| 查看 UniApp 配置           | `getUniConfig(key)`                     | [uni.md](./uni.md) |
-| 配置 manifest.json         | `setUniConfig("manifestJson", jsonStr)` | [uni.md](./uni.md) |
-| 配置 pages.json            | `setUniConfig("pagesJson", jsonStr)`    | [uni.md](./uni.md) |
-| 全局 CSS                   | `setUniConfig("css", cssStr)`           | [uni.md](./uni.md) |
-| 生命周期：启动/显示/隐藏等 | `setUniConfig("onLaunch", fnStr)` 等    | [uni.md](./uni.md) |
-| 配置 tabBar                | → 编辑 pagesJson 中的 tabBar 字段       | [uni.md](./uni.md) |
+| 查看 UniApp 配置           | `getUniConfig(key)`                     | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
+| 配置 manifest.json         | `setUniConfig("manifestJson", jsonStr)` | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
+| 配置 pages.json            | `setUniConfig("pagesJson", jsonStr)`    | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
+| 全局 CSS                   | `setUniConfig("css", cssStr)`           | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
+| 生命周期：启动/显示/隐藏等 | `setUniConfig("onLaunch", fnStr)` 等    | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
+| 配置 tabBar                | → 编辑 pagesJson 中的 tabBar 字段       | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md) |
 
 ## 九、技能文档查询
 
@@ -637,39 +637,39 @@
 
 | 技能 ID    | 文档                         | 速查场景                                                          |
 | ---------- | ---------------------------- | ----------------------------------------------------------------- |
-| `api`      | [api.md](./api.md)           | API 配置、路径参数、Mock 数据、接口调用规范                       |
-| `block`    | [block.md](./block.md)       | 区块概念、来源类型、复用机制                                      |
-| `chart`    | [chart.md](./chart.md)       | XChart、XMapChart、ECharts 图表配置                               |
-| `coder`    | [coder.md](./coder.md)       | **Vue Composition API 代码规范**（AI 生成代码前必读）             |
-| `env`      | [env.md](./env.md)           | 环境变量双环境配置、UPPER_SNAKE_CASE 命名                         |
-| `globals`  | [globals.md](./globals.md)   | 全局注入变量详解：`__store`、`__request`、`__apis`、`__access` 等 |
-| `i18n`     | [i18n.md](./i18n.md)         | 多语言词条管理、`__i18n.t()` 翻译、参数插值                       |
-| `icons`    | [icons.md](./icons.md)       | 图标库 4 种来源、XIcon 组件、按需导入                             |
-| `page`     | [page.md](./page.md)         | 页面类型（page/dir/layout）、路由体系、KeepAlive                  |
-| `settings` | [settings.md](./settings.md) | 全局配置（Store/Access/Axios/路由守卫）详细说明                   |
-| `tools`    | [tools.md](./tools.md)       | 所有设计器工具方法完整文档                                        |
-| `ui`       | [ui.md](./ui.md)             | @vtj/ui 组件：XGrid、XForm、XField、XDialog、Hooks                |
-| `uni`      | [uni.md](./uni.md)           | UniApp 平台配置（仅 UniApp 生效）                                 |
-| `utils`    | [utils.md](./utils.md)       | @vtj/utils 工具库：HTTP 请求、storage、URL 处理等                 |
+| `api`      | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)           | API 配置、路径参数、Mock 数据、接口调用规范                       |
+| `block`    | [block.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/block.md)       | 区块概念、来源类型、复用机制                                      |
+| `chart`    | [chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md)       | XChart、XMapChart、ECharts 图表配置                               |
+| `coder`    | [coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md)       | **Vue Composition API 代码规范**（AI 生成代码前必读）             |
+| `env`      | [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)           | 环境变量双环境配置、UPPER_SNAKE_CASE 命名                         |
+| `globals`  | [globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md)   | 全局注入变量详解：`__store`、`__request`、`__apis`、`__access` 等 |
+| `i18n`     | [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)         | 多语言词条管理、`__i18n.t()` 翻译、参数插值                       |
+| `icons`    | [icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md)       | 图标库 4 种来源、XIcon 组件、按需导入                             |
+| `page`     | [page.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/page.md)         | 页面类型（page/dir/layout）、路由体系、KeepAlive                  |
+| `settings` | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) | 全局配置（Store/Access/Axios/路由守卫）详细说明                   |
+| `tools`    | [tools.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)       | 所有设计器工具方法完整文档                                        |
+| `ui`       | [ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md)             | @vtj/ui 组件：XGrid、XForm、XField、XDialog、Hooks                |
+| `uni`      | [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md)           | UniApp 平台配置（仅 UniApp 生效）                                 |
+| `utils`    | [utils.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/utils.md)       | @vtj/utils 工具库：HTTP 请求、storage、URL 处理等                 |
 
 ## 十、编程库 / 全局 API 速查
 
 | 模块            | 用途           | 组件中访问方式                                                                            | 参考文档                   |
 | --------------- | -------------- | ----------------------------------------------------------------------------------------- | -------------------------- |
-| `@vtj/renderer` | 全局注入能力   | `__store`、`__request`、`__apis`、`__access`、`__libs`、`__pinia`、`__i18n`、`__provider` | [globals.md](./globals.md) |
-| `@vtj/ui`       | 企业级 UI 组件 | `<XGrid>`, `<XForm>`, `<XDialog>`, `<XField>` 等                                          | [ui.md](./ui.md)           |
-| `@vtj/charts`   | ECharts 图表   | `<XChart>`, `<XMapChart>`, `useChart()`                                                   | [chart.md](./chart.md)     |
-| `@vtj/icons`    | 图标系统       | `<XIcon icon="xxx">`                                                                      | [icons.md](./icons.md)     |
-| `@vtj/utils`    | 通用工具函数   | `request()`, `storage`, `url`, `downloadBlob` 等                                          | [utils.md](./utils.md)     |
+| `@vtj/renderer` | 全局注入能力   | `__store`、`__request`、`__apis`、`__access`、`__libs`、`__pinia`、`__i18n`、`__provider` | [globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md) |
+| `@vtj/ui`       | 企业级 UI 组件 | `<XGrid>`, `<XForm>`, `<XDialog>`, `<XField>` 等                                          | [ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md)           |
+| `@vtj/charts`   | ECharts 图表   | `<XChart>`, `<XMapChart>`, `useChart()`                                                   | [chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md)     |
+| `@vtj/icons`    | 图标系统       | `<XIcon icon="xxx">`                                                                      | [icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md)     |
+| `@vtj/utils`    | 通用工具函数   | `request()`, `storage`, `url`, `downloadBlob` 等                                          | [utils.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/utils.md)     |
 
 ## 十一、代码生成速查
 
 | 场景                       | 核心约束                                                                                                                                                            | 参考文档                                                         |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **生成 Vue 页面/区块代码** | 强制 Composition API + `script setup`；状态命名 `__state`、props `__props`、emit `__emit`；用 `__apis.xxx()` 调接口；全局变量用 `__store`/`__request`/`__access` 等 | **[coder.md](./coder.md)**（必读）                               |
-| 使用 UI 组件               | 组件 PascalCase 引用；`@vtj/ui` 组件用 `<XGrid>` 等；图表用 `<XChart>`；图标用 `<XIcon>`                                                                            | [ui.md](./ui.md)、[chart.md](./chart.md)、[icons.md](./icons.md) |
-| 调用 API                   | `const { data } = await __apis.getUserList({ ...opts })`                                                                                                            | [api.md](./api.md)                                               |
-| 使用全局 Store             | `const user = __store.user; __store.setUser(data)`                                                                                                            | [settings.md](./settings.md)、[globals.md](./globals.md)         |
+| **生成 Vue 页面/区块代码** | 强制 Composition API + `script setup`；状态命名 `__state`、props `__props`、emit `__emit`；用 `__apis.xxx()` 调接口；全局变量用 `__store`/`__request`/`__access` 等 | **[coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md)**（必读）                               |
+| 使用 UI 组件               | 组件 PascalCase 引用；`@vtj/ui` 组件用 `<XGrid>` 等；图表用 `<XChart>`；图标用 `<XIcon>`                                                                            | [ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md)、[chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md)、[icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md) |
+| 调用 API                   | `const { data } = await __apis.getUserList({ ...opts })`                                                                                                            | [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)                                               |
+| 使用全局 Store             | `const user = __store.user; __store.setUser(data)`                                                                                                            | [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)、[globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md)         |
 
 ## 十二、典型工作流
 
@@ -693,23 +693,23 @@
 | ------------------------------------- | ---------------------------------------------------------- |
 | 创建页面/删除页面/移动页面            | → 见[页面管理](#一页面管理)                                |
 | 创建区块/删除区块                     | → 见[区块管理](#二区块管理)                                |
-| 注册接口/调接口/\_\_apis              | → 见[API 管理](#三-api-接口管理) + [api.md](./api.md)      |
+| 注册接口/调接口/\_\_apis              | → 见[API 管理](#三-api-接口管理) + [api.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/api.md)      |
 | 获取源码/刷新/选中节点                | → 见[文件与运行时](#四文件与运行时操作)                    |
-| 全局CSS/Store/Pinia                   | → 见[全局配置](#五全局配置) + [settings.md](./settings.md) |
-| 权限/登录/access                      | → `setGlobalAccess` + [settings.md](./settings.md)         |
-| Axios/baseURL/请求拦截                | → `setGlobalAxios` + [settings.md](./settings.md)          |
-| 路由守卫/beforeEach                   | → `setGlobalBeforeEach` + [settings.md](./settings.md)     |
-| 环境变量/env/\_\_provider             | → 见[环境变量](#六环境变量管理) + [env.md](./env.md)       |
-| i18n/多语言/翻译/$t                   | → 见[i18n](#七国际化-i18n) + [i18n.md](./i18n.md)          |
-| UniApp/manifest/pages.json            | → 见[UniApp](#八uniapp-专属) + [uni.md](./uni.md)          |
-| 代码规范/Composition API/script setup | → [coder.md](./coder.md)                                   |
-| 全局变量/**store/**request/\_\_libs   | → [globals.md](./globals.md)                               |
-| XGrid 表格/XForm 表单/XDialog         | → [ui.md](./ui.md)                                         |
-| XChart 图表/useChart/ECharts          | → [chart.md](./chart.md)                                   |
-| XIcon 图标/SVG/Iconfont               | → [icons.md](./icons.md)                                   |
-| request/storage/工具函数              | → [utils.md](./utils.md)                                   |
-| 生成 Vue 代码/parser 解析             | → [coder.md](./coder.md)                                   |
-| 查看详细工具文档                      | → [tools.md](./tools.md)                                   |
+| 全局CSS/Store/Pinia                   | → 见[全局配置](#五全局配置) + [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md) |
+| 权限/登录/access                      | → `setGlobalAccess` + [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)         |
+| Axios/baseURL/请求拦截                | → `setGlobalAxios` + [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)          |
+| 路由守卫/beforeEach                   | → `setGlobalBeforeEach` + [settings.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/settings.md)     |
+| 环境变量/env/\_\_provider             | → 见[环境变量](#六环境变量管理) + [env.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/env.md)       |
+| i18n/多语言/翻译/$t                   | → 见[i18n](#七国际化-i18n) + [i18n.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/i18n.md)          |
+| UniApp/manifest/pages.json            | → 见[UniApp](#八uniapp-专属) + [uni.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/uni.md)          |
+| 代码规范/Composition API/script setup | → [coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md)                                   |
+| 全局变量/**store/**request/\_\_libs   | → [globals.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/globals.md)                               |
+| XGrid 表格/XForm 表单/XDialog         | → [ui.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/ui.md)                                         |
+| XChart 图表/useChart/ECharts          | → [chart.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/chart.md)                                   |
+| XIcon 图标/SVG/Iconfont               | → [icons.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/icons.md)                                   |
+| request/storage/工具函数              | → [utils.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/utils.md)                                   |
+| 生成 Vue 代码/parser 解析             | → [coder.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/coder.md)                                   |
+| 查看详细工具文档                      | → [tools.md](https://gitee.com/newgateway/vtj/blob/master/docs/llms/tools.md)                                   |
 
 <!-- ============================================ -->
 <!-- 文档: page.md -->
@@ -7507,7 +7507,7 @@ const { chartRef, geoJSON, option } = useMapChart(mapName, geoJson, {
 
 # VTJ Vue 代码编写约定
 
-> 本文档描述 AI 大模型生成 Vue 组件代码时必须遵循的约定，确保输出内容能被 `@vtj/parser` 无损解析为 DSL。
+> 本文描述 AI 生成 Composition 组件的约定。迁移既有 Options 区块时按其模式处理。导入后用 DSL、预览和构建检查关键行为。
 
 ---
 
@@ -7815,7 +7815,7 @@ const myHook = myCustomHook(); // 不以 use 开头
 
 ## 四、数据源约定
 
-数据源方法（API 调用）必须通过 `__provider.apis` 或 `__provider.createMock` 调用，parser 会识别这种模式并提取为 DSL 的 `dataSources` 字段：
+应用通过 `__provider.apis` 调用项目 API，通过 `__provider.createMock` 创建模拟请求函数。手写请求可作为普通方法导入。若要在设计器的数据源面板维护 API，优先先登记数据源，再用出码结构检查往返。
 
 ### 4.1 API 数据源
 
@@ -7831,7 +7831,7 @@ const getUserList = async () => {
 
 // ✅ 正确：带参数的 API 调用
 const getUserById = async (id: string) => {
-  return __provider.apis['getUserById']({ id }).then((res: any) => {
+  return __provider.apis['getUserById']({}, { params: { id } }).then((res: any) => {
     return res.data?.data;
   });
 };
@@ -7839,81 +7839,20 @@ const getUserById = async (id: string) => {
 
 ### 4.2 Mock 数据源
 
-通过 `__provider.createMock` 创建模拟数据源，支持传入 mockTemplate 函数：
-
-#### 方法签名
+`__provider.createMock(mockTemplate)` 返回一个异步函数。先创建该函数，再用业务参数调用。Mock.js 需要由宿主加载，模板的返回值会交给 `Mock.mock`。
 
 ```ts
-__provider.createMock(mockTemplate?: (params?: any) => Promise<any> | any): Promise<any>
+const mockUsers = __provider.createMock((count: number) => ({
+  [`list|${count}`]: [{ 'id|+1': 1, name: '@cname', email: '@email' }]
+}));
+
+async function getListMockData(count = 10) {
+  const result = await mockUsers(count);
+  return result.list;
+}
 ```
 
-**参数说明：**
-
-- `mockTemplate`（可选）：mock 数据模板函数，返回 mock.js 格式的模板对象
-- 返回值：返回 Promise，resolve 后得到 mock 生成的数据
-
-#### 使用示例
-
-```ts
-// ✅ 正确：无参数的 Mock 数据源
-const getMockData = async () => {
-  return __provider.createMock().then((res: any) => {
-    return res;
-  });
-};
-
-// ✅ 正确：带 mockTemplate 的 Mock 数据源
-const getUserMockData = async () => {
-  return __provider
-    .createMock((params) => ({
-      'id|1-100': 1,
-      name: '@cname',
-      email: '@email',
-      'age|18-60': 18
-    }))
-    .then((res: any) => {
-      return res;
-    });
-};
-
-// ✅ 正确：根据参数动态生成 mock 数据
-const getListMockData = async (count: number = 10) => {
-  return __provider
-    .createMock((params) => ({
-      'list|10': [
-        {
-          'id|+1': 1,
-          title: '@ctitle(5, 10)',
-          'status|1': ['pending', 'active', 'completed']
-        }
-      ]
-    }))
-    .then((res: any) => {
-      return res.list;
-    });
-};
-
-// ✅ 正确：异步 mockTemplate
-const getAsyncMockData = async () => {
-  return __provider
-    .createMock(async (params) => {
-      // 可以在这里执行异步逻辑
-      const template = {
-        timestamp: () => Date.now(),
-        'data|5': [
-          {
-            id: '@id',
-            value: '@integer(100, 1000)'
-          }
-        ]
-      };
-      return template;
-    })
-    .then((res: any) => {
-      return res;
-    });
-};
-```
+这个例子演示运行时调用。如果还要在设计器的数据源面板编辑，导入后检查 `dataSources` 是否保留了模板、参数和转换。也可先在设计器登记 Mock 数据源，再对照生成代码。
 
 #### Mock 模板语法
 

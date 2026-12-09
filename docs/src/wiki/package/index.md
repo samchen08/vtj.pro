@@ -4,21 +4,20 @@ VTJ 的 pnpm workspace 包含 `packages/*`、`platforms/*`、`apps/*`、`create-
 
 ## 模块分工
 
-| 模块 | 入口 | 何时使用 |
-| --- | --- | --- |
-| 协议与模型 | `@vtj/core` | 读取项目、区块和节点协议，操作编辑模型。 |
-| 渲染与设计 | `@vtj/renderer`、`@vtj/designer` | 装配应用运行时或设计器。 |
-| 解析与出码 | `@vtj/parser`、`@vtj/coder` | 在 Vue SFC 与区块 DSL 间转换。 |
-| 本地开发 | `@vtj/local`、`@vtj/cli` | 装配 Vite、DevTools 和项目文件服务。 |
-| 组件及物料 | `@vtj/ui`、`@vtj/icons`、`@vtj/charts`、`@vtj/materials` | 使用 Vue 组件，或向设计器提供物料描述。 |
-| 平台集成 | `@vtj/web`、`@vtj/h5`、`@vtj/uni-app`、`@vtj/pro` | 选择应用运行环境或接入预构建的设计器。 |
+| 模块       | 入口                                                     | 何时使用                                 |
+| ---------- | -------------------------------------------------------- | ---------------------------------------- |
+| 协议与模型 | `@vtj/core`                                              | 读取项目、区块和节点协议，操作编辑模型。 |
+| 渲染与设计 | `@vtj/renderer`、`@vtj/designer`                         | 装配应用运行时或设计器。                 |
+| 解析与出码 | `@vtj/parser`、`@vtj/coder`                              | 在 Vue SFC 与区块 DSL 间转换。           |
+| 本地开发   | `@vtj/local`、`@vtj/cli`                                 | 装配 Vite、DevTools 和项目文件服务。     |
+| 组件及物料 | `@vtj/ui`、`@vtj/icons`、`@vtj/charts`、`@vtj/materials` | 使用 Vue 组件，或向设计器提供物料描述。  |
+| 平台集成   | `@vtj/web`、`@vtj/h5`、`@vtj/uni-app`、`@vtj/pro`        | 选择应用运行环境或接入预构建的设计器。   |
 
 应用和模板展示如何组合包。`apps/` 包含示例和开发工程，`create-vtj/templates/` 提供生成新项目时复制的文件。需要查找完整导出时，从包入口或 [API 参考](../../typedoc/modules.md) 查阅。
 
 ## 继续阅读
 
 - [应用服务、权限与宿主能力](./application-services.md)
-
 - [设计器](./designer-and-renderer.md) · [渲染器](../core/rendering-modes.md)
 - [解析器](../core/vue-parser.md) · [代码生成器](../core/vue-code-generator.md)
 - [UI 组件库](./ui-component-library.md)

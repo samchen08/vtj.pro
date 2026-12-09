@@ -13,12 +13,12 @@ import { withBase } from 'vitepress';
   <figcaption>横向滑动查看完整图解</figcaption>
 </figure>
 
-| 环节 | 当前检查对象 | 专题 |
-| --- | --- | --- |
-| 画布编辑 | 节点、插槽、绑定和文件历史。 | [设计器](../package/designer-and-renderer.md) |
-| 直接预览或嵌入 | 从 DSL 创建的 Vue 组件、实例状态和事件。 | [渲染器](./rendering-modes.md) |
-| 导入 SFC | 模板、脚本、样式，以及转换得到的 `BlockSchema`。 | [解析器](./vue-parser.md) |
-| 生成与发布 | Vue 模板、脚本、依赖导入和实际文件路径。 | [代码生成器](./vue-code-generator.md) |
+| 环节           | 当前检查对象                                     | 专题                                          |
+| -------------- | ------------------------------------------------ | --------------------------------------------- |
+| 画布编辑       | 节点、插槽、绑定和文件历史。                     | [设计器](../package/designer-and-renderer.md) |
+| 直接预览或嵌入 | 从 DSL 创建的 Vue 组件、实例状态和事件。         | [渲染器](./rendering-modes.md)                |
+| 导入 SFC       | 模板、脚本、样式，以及转换得到的 `BlockSchema`。 | [解析器](./vue-parser.md)                     |
+| 生成与发布     | Vue 模板、脚本、依赖导入和实际文件路径。         | [代码生成器](./vue-code-generator.md)         |
 
 ## 1. 准备示例 {#counter-lab}
 
@@ -80,11 +80,11 @@ JS
 
 输出目录包含可独立渲染的 DSL 和重新生成的 Vue。对照下面的访问方式，可以看出运行时上下文和 Vue 模板变量如何互相转换。
 
-| 同一交互 | 区块 DSL | 生成后 Vue |
-| --- | --- | --- |
-| 初始计数 | `refs.count` 保存初值 `0` | `const count = ref(0)` |
-| 标题双向绑定 | 输入节点的 `vModel` 指向 `this.label.value` | `v-model="label"` |
-| 点击加一 | 按钮指向 `this.increment`，方法增加 `this.count.value` | `@click="increment"`，方法增加 `count.value` |
-| 首次显示和点击后的结果 | `vIf`、`vElse` 与表达式 `this.summary.value` | `v-if`、`v-else` 与模板插值 `{{ summary }}` |
+| 同一交互               | 区块 DSL                                               | 生成后 Vue                                   |
+| ---------------------- | ------------------------------------------------------ | -------------------------------------------- |
+| 初始计数               | `refs.count` 保存初值 `0`                              | `const count = ref(0)`                       |
+| 标题双向绑定           | 输入节点的 `vModel` 指向 `this.label.value`            | `v-model="label"`                            |
+| 点击加一               | 按钮指向 `this.increment`，方法增加 `this.count.value` | `@click="increment"`，方法增加 `count.value` |
+| 首次显示和点击后的结果 | `vIf`、`vElse` 与表达式 `this.summary.value`           | `v-if`、`v-else` 与模板插值 `{{ summary }}`  |
 
 迁移业务组件时，在这个检查基础上补齐 props、emits、插槽、第三方依赖及实际交互。出现差异时，根据问题最先出现的阶段选择对应专题。

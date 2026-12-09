@@ -1,11 +1,11 @@
 # CLI 和构建系统
 
-| 工具 | 作用 |
-| --- | --- |
-| `create-vtj` | 选择和复制模板，生成新项目。 |
-| `@vtj/cli` | 提供 `createViteConfig`、`createUniappViteConfig`、`createPluginViteConfig` 等构建配置。它的 `vtj` 二进制提供 `copy` 和 `rm` 文件操作。 |
-| `@vtj/local` | 提供 `createDevTools`，装配 Vite 中间件、静态资源、别名和项目文件服务。 |
-| pnpm、Lerna、Nx | 管理 workspace 依赖，执行包级构建、测试和发布流程。 |
+| 工具            | 作用                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `create-vtj`    | 选择和复制模板，生成新项目。                                                                                                            |
+| `@vtj/cli`      | 提供 `createViteConfig`、`createUniappViteConfig`、`createPluginViteConfig` 等构建配置。它的 `vtj` 二进制提供 `copy` 和 `rm` 文件操作。 |
+| `@vtj/local`    | 提供 `createDevTools`，装配 Vite 中间件、静态资源、别名和项目文件服务。                                                                 |
+| pnpm、Lerna、Nx | 管理 workspace 依赖，执行包级构建、测试和发布流程。                                                                                     |
 
 ## 在源码仓库中验证
 

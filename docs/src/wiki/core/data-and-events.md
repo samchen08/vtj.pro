@@ -11,23 +11,24 @@
 
 ## 四层分别保存什么
 
-| 层 | DSL 或配置位置 | 示例 |
-| --- | --- | --- |
-| 项目 API | `ProjectSchema.apis` | 命名接口 `membersApi`，保存 GET、URL 和请求选项。 |
-| 页面数据源 | `BlockSchema.dataSources` | `loadMembers` 通过 `ref` 引用 API 的 ID，把响应转换成数组。 |
-| 页面或区块状态 | Options 的 `state`，Composition 的 `refs` 或 `reactives` | `rows` 初始为空数组，等待业务方法赋值。 |
-| 节点属性和事件 | `NodeSchema.props`、`events` | 表格的 `data` 读 `rows`，按钮的点击调用刷新方法。 |
+| 层             | DSL 或配置位置                                           | 示例                                                        |
+| -------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| 项目 API       | `ProjectSchema.apis`                                     | 命名接口 `membersApi`，保存 GET、URL 和请求选项。           |
+| 页面数据源     | `BlockSchema.dataSources`                                | `loadMembers` 通过 `ref` 引用 API 的 ID，把响应转换成数组。 |
+| 页面或区块状态 | Options 的 `state`，Composition 的 `refs` 或 `reactives` | `rows` 初始为空数组，等待业务方法赋值。                     |
+| 节点属性和事件 | `NodeSchema.props`、`events`                             | 表格的 `data` 读 `rows`，按钮的点击调用刷新方法。           |
 
 Provider 用项目 API 定义创建可调用函数。运行时构建区块时，`createDataSources` 把引用 API 的数据源包装为异步函数，并在响应后执行转换。每个区块实例把这些方法和状态挂到自己的 `Context`。
 
 ## 字面值、表达式与函数
 
-`"你好"` 可以直接作为文本。动态值用 `JSExpression` 表示，例如在 Composition DSL 中绑定 `this.message.value`。事件和方法用 `JSFunction` 表示，运行时会在当前区块上下文中解析它。出码后 Vue 模板中的 ref 访问遵循 Vue 的模板解包规则，表达式文本因此可能变成 `message`。
+`"你好"` 可以直接作为文本。动态值用 `JSExpression` 表示，例如在 Composition DSL 中绑定 `this.message.value`。方法定义可用 `JSFunction`，事件的 `handler` 可以用 `JSExpression` 引用已有方法，也可以提供函数。运行时从当前区块上下文求值。出码后，Vue 模板按模板解包规则访问 ref，例如把 `this.message.value` 转成 `message`。
 
 下面是一个 Composition 区块的最小片段。它适合与渲染器示例对照，把它作为 `createDslRenderer` 的 DSL 参数即可测试。
 
 ```json
 {
+  "id": "counter",
   "name": "Counter",
   "apiMode": "composition",
   "refs": { "count": 0 },
@@ -39,6 +40,7 @@ Provider 用项目 API 定义创建可调用函数。运行时构建区块时，
   },
   "nodes": [
     {
+      "id": "counter-button",
       "name": "button",
       "props": { "type": "button" },
       "events": {
@@ -72,6 +74,8 @@ Provider 用项目 API 定义创建可调用函数。运行时构建区块时，
 ## 请求成功开关与返回层级
 
 `原始响应` 决定调用方拿到哪一层数据。设为真时，默认请求工具返回 Axios 响应对象。关闭时，它返回响应正文的 `data` 属性。接口或宿主自定义适配器可能使用不同约定，应以测试时实际看到的结构为准。
+
+例如返回正文 `{ list: [], total: 0 }` 时，可以保留**原始响应**再读取 `response.data.list`。若希望关闭开关，正文应按默认约定包装为 `{ data: { list: [], total: 0 } }`，调用方再从结果读取 `list`。 [实际接口调试](../started/api-import-and-environments.md)
 
 `校验成功` 决定是否调用适配器的业务成功检查。当前默认 `createAdapter` 的检查识别响应正文中的 `code === 0` 或真值 `success`。网络与 HTTP 错误仍走失败分支。在需要提示用户的页面方法中，将加载状态和错误状态分别处理，并在失败后允许重试。
 

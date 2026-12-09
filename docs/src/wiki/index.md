@@ -11,17 +11,17 @@ VTJ 是一套面向 Vue 3 应用的低代码开发工具。你可以用设计器
 
 ## 选一条阅读路线
 
-| 你现在想做什么 | 从这里开始 | 接下来 |
-| --- | --- | --- |
-| **第一次使用 VTJ** | [选一种使用方式](./started/choose-a-workflow.md) | [做出第一个页面](./started/index.md) → [让页面加载数据](./started/data-page.md) → [提取可复用区块](./started/reusable-blocks.md) → [成员管理实战](./started/member-management.md) |
-| **理解内部原理** | [架构概览](./core/index.md) | [项目与区块](./core/project-and-block-models.md) → [设计器](./package/designer-and-renderer.md) → [渲染器](./core/rendering-modes.md) → [解析与出码实战](./core/code-generation-and-parsing-pipeline.md) |
-| **接到自己的工程** | [已有 Vue 项目集成](./started/integration-guide.md) | [选择 Web、H5 或 UniApp](./package/platform-implementations.md) → [发布与部署](./dev/deployment.md) |
-| **想做自己的组件或扩展** | [选择扩展入口](./dev/index.md) | [制作物料](./dev/material-authoring.md) → [区块插件与设计器扩展](./dev/plugin-system.md) |
-| **希望让 AI 协助改页面** | [启用智能体与选择模型](./ai/setup-and-models.md) | [AI 成员管理实战](./ai/member-management-with-agent.md) → [图片与设计稿元数据](./ai/image-and-design-metadata.md) → [宿主接入](./ai/host-integration.md) |
-| **遇到问题或需要查接口** | [按症状排查](./reference/troubleshooting.md) | [术语](./reference/glossary.md) · [包与平台](./package/index.md) · [API 参考](../typedoc/modules.md) |
+| 你现在想做什么           | 从这里开始                                          | 接下来                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **第一次使用 VTJ**       | [选一种使用方式](./started/choose-a-workflow.md)    | [做出第一个页面](./started/index.md) → [让页面加载数据](./started/data-page.md) → [提取可复用区块](./started/reusable-blocks.md) → [成员管理实战](./started/member-management.md)                        |
+| **理解内部原理**         | [架构概览](./core/index.md)                         | [项目与区块](./core/project-and-block-models.md) → [设计器](./package/designer-and-renderer.md) → [渲染器](./core/rendering-modes.md) → [解析与出码实战](./core/code-generation-and-parsing-pipeline.md) |
+| **接到自己的工程**       | [已有 Vue 项目集成](./started/integration-guide.md) | [选择 Web、H5 或 UniApp](./package/platform-implementations.md) → [发布与部署](./dev/deployment.md)                                                                                                      |
+| **想做自己的组件或扩展** | [选择扩展入口](./dev/index.md)                      | [制作物料](./dev/material-authoring.md) → [区块插件与设计器扩展](./dev/plugin-system.md)                                                                                                                 |
+| **希望让 AI 协助改页面** | [启用智能体与选择模型](./ai/setup-and-models.md)    | [AI 成员管理实战](./ai/member-management-with-agent.md) → [图片与设计稿元数据](./ai/image-and-design-metadata.md) → [宿主接入](./ai/host-integration.md)                                                 |
+| **遇到问题或需要查接口** | [按症状排查](./reference/troubleshooting.md)        | [术语](./reference/glossary.md) · [包与平台](./package/index.md) · [API 参考](../typedoc/modules.md)                                                                                                     |
 
 ## 先用一个页面走完流程
 
 问候页面是手册的第一个小项目。它从画布上的按钮开始，在同一个 Web 项目中继续练习数据加载、可复用区块与本地发布。每一步都给出能观察的结果，例如 DSL 字段、文件路径、路由或运行表现。 [开始动手](./started/index.md)
 
-已有的组件细节、设计器分区和平台操作也可以查阅[使用指南](../guide/index.md)。本轮源码审查基于 `vtj` 仓库 `next` 分支的 `97aa6e1db`。各 workspace 独立管理版本，脚手架版本、源码核对版本和教程的实测环境以各自记录为准。
+组件配置、设计器面板和平台操作也可查阅 [使用指南](../guide/index.md)。本次校对使用 `vtj` 的 `next` 分支提交 `d6c1dfb46` 和 `vtj-pro` 提交 `572d73b`。脚手架版本和实测环境见各教程的说明。

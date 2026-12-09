@@ -16,11 +16,11 @@ import { withBase } from 'vitepress';
 
 在生成的 UniApp 项目目录中运行。首次安装和环境文件以该模板的 `package.json` 为准。
 
-| 目标 | 开发 | 构建 |
-| --- | --- | --- |
-| 浏览器 H5 | `npm run dev` | `npm run build` |
-| 微信小程序 | `npm run dev:mp-weixin` | `npm run build:mp-weixin` |
-| 原生应用产物 | 按模板的目标脚本执行 | `npm run build:app` |
+| 目标         | 开发                    | 构建                      |
+| ------------ | ----------------------- | ------------------------- |
+| 浏览器 H5    | `npm run dev`           | `npm run build`           |
+| 微信小程序   | `npm run dev:mp-weixin` | `npm run build:mp-weixin` |
+| 原生应用产物 | 按模板的目标脚本执行    | `npm run build:app`       |
 
 默认 `build` 调用 `h5:prod`。微信小程序产物要在对应开发工具中验证，原生应用还需要相应运行和打包环境。维护目标清单时，以各项目实际脚本及可验证产物为依据。
 
@@ -57,21 +57,28 @@ npm run build:mp-weixin
 先用 [成员管理实战](../started/member-management.md)中的 Node 服务作为 Web 的对照。将 <a :href="withBase('/examples/member-management/MembersUniProbe.vue')" download>MembersUniProbe.vue</a> 保存到 UniApp 项目的 `src/pages/members-probe.vue`。在练习项目的 `src/pages.json` 把以下条目加入 `pages`。如果已经通过设计器生成这个路径，使用已有条目并保留项目的配置。
 
 ```json
-{ "path": "pages/members-probe", "style": { "navigationBarTitleText": "成员查询" } }
+{
+  "path": "pages/members-probe",
+  "style": { "navigationBarTitleText": "成员查询" }
+}
 ```
 
 从新模板开始时，先按上一节打开设计器并初始化项目，确认 `src/.vtj/projects/` 已生成该项目的 JSON。应用入口通过模板的虚拟模块读取这份项目数据。构建提示找不到项目时，先检查这里的项目 ID 与入口使用的 ID 是否一致。
 
 页面通过 `uni.request` 用只读演示账号换取会话，然后请求 `/members?page=1&pageSize=3`。H5 可以用同源代理，也可在已允许跨源的开发环境里通过 `VITE_MEMBERS_DEMO_URL` 传完整的接口前缀。要复用仓库 API 默认的开发跨源配置，可从 H5 开发入口使用端口 `9527`，例如以 `VITE_MEMBERS_DEMO_URL=http://127.0.0.1:9530/members-demo npm run dev:h5 -- --port 9527` 启动。
 
-微信小程序端按目标环境使用可访问的 HTTPS 演练服务，并配置对应的请求域名。构建时用 `VITE_MEMBERS_DEMO_URL=https://<演练域名>/members-demo npm run build:mp-weixin`。域名和登录信息都使用自己的练习环境，示例只使用公开的演示口令。
+微信小程序真机联调需要设备可访问的 HTTPS 演练服务，并配置对应的请求域名。将下面的域名替换为自己的演练服务再构建。页面里的账号和口令只适用于配套示例接口。
 
-| 验收项 | 预期 |
-| --- | --- |
-| Web 对照 | 编辑员或只读账号初始化时共 7 名成员。 |
-| H5 页面 | 点击“以只读账号查询”后显示 7 人总数及首屏 3 行。重复点击时，加载中的按钮不可用。 |
+```sh
+VITE_MEMBERS_DEMO_URL=https://members.example.com/members-demo npm run build:mp-weixin
+```
+
+| 验收项     | 预期                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Web 对照   | 编辑员或只读账号初始化时共 7 名成员。                                                  |
+| H5 页面    | 点击“以只读账号查询”后显示 7 人总数及首屏 3 行。重复点击时，加载中的按钮不可用。       |
 | 小程序构建 | `app.json` 注册 `pages/members-probe`，产物中有该页的 `.js`、`.wxml` 和 `.json` 文件。 |
-| 请求失败 | 页面显示错误信息，按钮恢复可操作，便于复查接口地址。 |
+| 请求失败   | 页面显示错误信息，按钮恢复可操作，便于复查接口地址。                                   |
 
 本例已通过 H5 和微信小程序构建。用本地成员 API 在 Chrome 打开 H5 构建产物，点击查询后显示 7 名成员和首屏 3 行。
 

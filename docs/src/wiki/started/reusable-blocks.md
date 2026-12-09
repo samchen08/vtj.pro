@@ -26,10 +26,10 @@ import { withBase } from 'vitepress';
 
 ## 给区块留下可扩展的接口
 
-| 想把什么交给使用者 | 怎样表达 |
-| --- | --- |
-| 标题、颜色、是否只读 | 定义 props，给字段选择清晰的默认值。 |
-| 点击按钮后的业务动作 | 让区块发出事件，在引用页绑定处理方法。 |
+| 想把什么交给使用者   | 怎样表达                                 |
+| -------------------- | ---------------------------------------- |
+| 标题、颜色、是否只读 | 定义 props，给字段选择清晰的默认值。     |
+| 点击按钮后的业务动作 | 让区块发出事件，在引用页绑定处理方法。   |
 | 头部或尾部用不同内容 | 定义和使用插槽，让引用页填入自己的节点。 |
 
 动手验证时，最先检查两个实例的属性和局部状态是否彼此独立。然后发布区块与引用页面，确认本地 Web 源码中的区块位于 `src/components/`，引用页能构建并显示两份不同标题。
@@ -46,12 +46,12 @@ import { withBase } from 'vitepress';
 
 用 <a :href="withBase('/examples/member-management/MemberEditor.vue')" download>MemberEditor.vue</a> 对照上一个成员编辑表单。这个区块只维护自己的提交次数，姓名由父页通过 `v-model` 传入，保存动作通过 `saved` 事件交给宿主。可先在一个 Vue 页面验证契约，再在**区块管理**创建 `MemberEditor`，完整导入源码并在 DSL 核对下面四项。
 
-| 区块对外接口 | 父页怎么消费 | 检查位置 |
-| --- | --- | --- |
-| `modelValue` 与 `update:modelValue` | 用 `v-model` 绑定单个父级值。 | 区块 `props`、`emits` 和父节点的 `vModel` 指令。 |
-| `saved` | 接收经过清理的名称，再决定是否提交到 API。 | 引用节点的 `events`，以及实际页面的保存行为。 |
-| 带 `submit` 参数的 `actions` 插槽 | 使用页面自己的按钮触发区块提交。 | 插槽名称、参数和引用页节点的 `slot.params`。 |
-| `resetAttempts` | 父级通过组件 ref 重置这一个实例的提交次数。 | 区块的 `expose` 与生成代码的 `expose`。 |
+| 区块对外接口                        | 父页怎么消费                                | 检查位置                                         |
+| ----------------------------------- | ------------------------------------------- | ------------------------------------------------ |
+| `modelValue` 与 `update:modelValue` | 用 `v-model` 绑定单个父级值。               | 区块 `props`、`emits` 和父节点的 `vModel` 指令。 |
+| `saved`                             | 接收经过清理的名称，再决定是否提交到 API。  | 引用节点的 `events`，以及实际页面的保存行为。    |
+| 带 `submit` 参数的 `actions` 插槽   | 使用页面自己的按钮触发区块提交。            | 插槽名称、参数和引用页节点的 `slot.params`。     |
+| `resetAttempts`                     | 父级通过组件 ref 重置这一个实例的提交次数。 | 区块的 `expose` 与生成代码的 `expose`。          |
 
 下载 <a :href="withBase('/examples/member-management/MemberEditorLab.vue')" download>MemberEditorLab.vue</a>，它是可直接挂载的父页，包含两个区块实例。例子里的父页只记录最近提交的名字。用于真实表单时，在父页发起请求，并由 API 检查业务权限。
 
@@ -59,7 +59,7 @@ import { withBase } from 'vitepress';
 <<< ../../public/examples/member-management/MemberEditorLab.vue
 :::
 
-本例使用符合 VTJ 模板约定的 Options SFC。独立使用示例时，需要在父级 Vue 应用安装 VTJ Provider。若迁移使用 `defineEmits` 的手写 Composition 组件，先用应用实际的 Vue 编译器构建一次。当前测试环境里，生成的 `__emit` 宏变量与编译器同名绑定会发生冲突。
+本例使用 VTJ 支持的 Options SFC，父级 Vue 应用需要安装 Provider。迁移使用 `defineEmits` 的 Composition 组件时，用目标工程实际的编译链构建一次。生成的 `__emit` 可能和 Vue 编译器的内部变量冲突，当前 DevTools 已集成 `createCompositionFixPlugin()`，会在编译前处理这类命名。单独使用 `@vitejs/plugin-vue` 的工程需验证同一份产物。 [集成到 Vue 项目](./integration-guide.md)
 
 本例已完成 Vue 源码导入、DSL 检查、重新出码和编译。原始组件与生成组件都用同一个父页测试，双向绑定、`saved`、带参插槽、实例状态隔离、只读状态和 `resetAttempts` 均通过。
 
@@ -70,6 +70,7 @@ import { withBase } from 'vitepress';
 3. 点**重置第一栏次数**，确认通过 ref 调用的暴露方法只把第一栏次数归零。若按钮可点却无反应，先看插槽的 `submit` 参数和 `saved` 绑定。若父级 ref 上找不到方法，核对发布 SFC 的 `expose`。
 
 ::: details 独立 Vue 项目的挂载入口
+
 ```js
 import { createApp } from 'vue';
 import { ContextMode, MemoryService, createProvider } from '@vtj/renderer';
@@ -80,9 +81,15 @@ const { provider, ready } = createProvider({
   service: new MemoryService(),
   project: { id: 'member-editor-lab', name: 'MemberEditorLab', platform: 'web' }
 });
-await ready;
-createApp(MemberEditorLab).use(provider).mount('#app');
+ready
+  .then(() => {
+    createApp(MemberEditorLab).use(provider).mount('#app');
+  })
+  .catch((error) => {
+    console.error('不能加载区块练习', error);
+  });
 ```
+
 :::
 
 ![父页使用出码后的 MemberEditor，第一栏完成保存并通知父页，第二栏保持只读](../assets/member-management/member-editor-contract.png)

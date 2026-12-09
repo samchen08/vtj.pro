@@ -26,7 +26,10 @@ npm pkg set scripts.dev=vite 'scripts.build=vite build'
 ```html
 <!doctype html>
 <html lang="zh-CN">
-  <head><meta charset="UTF-8"><title>成员后台练习</title></head>
+  <head>
+    <meta charset="UTF-8" />
+    <title>成员后台练习</title>
+  </head>
   <body>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
@@ -44,10 +47,10 @@ npm pkg set scripts.dev=vite 'scripts.build=vite build'
 
 示例用 `Provider` 的 Raw 模式和 `enableStaticRoute`，模块表模拟应用已收集到的 Vue 页面。对应到设计器，可以把成员列表和详情放在母版的子页面中，再发布所需页面与母版。母版内部要有 `RouterView`，示例还在外层保留持续显示的导航。
 
-| 文件 ID | 配置 | 对应地址 |
-| --- | --- | --- |
-| `office-shell` | `layout: true`；`children` 挂列表和详情。 | 导航在两个业务页面之间保留。 |
-| `office-members` | `routePath: '/members'`；示例设为首页。 | `/#/members` |
+| 文件 ID                | 配置                                                            | 对应地址                      |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------- |
+| `office-shell`         | `layout: true`；`children` 挂列表和详情。                       | 导航在两个业务页面之间保留。  |
+| `office-members`       | `routePath: '/members'`；示例设为首页。                         | `/#/members`                  |
 | `office-member-detail` | `routePath: '/member-detail'`，`hidden: true`，`cache: false`。 | `/#/member-detail?memberId=7` |
 
 静态路径依次取显式 `routePath`、按 `filePath` 推导的路径、ID 路径。显式路径或文件路径存在时，静态路由会生成 ID 形式的兼容别名。Provider 将页面 ID 写到 `route.meta.__vtj__`，Access 据此检查页面权限。示例菜单由布局显式定义，详情链接在列表行生成。接入自动菜单时，再检查宿主怎样消费 `hidden`。
@@ -56,13 +59,13 @@ npm pkg set scripts.dev=vite 'scripts.build=vite build'
 
 ## 3. 分别检查路由权限和接口权限
 
-| 入口 | 检查结果 |
-| --- | --- |
-| 未登录直达 `/#/member-detail?memberId=7` | 跳到登录页。 |
-| 编辑员打开第一条记录，再刷新和返回 | 详情解析当前 ID，刷新仍能查询，返回后共享导航仍可用。 |
-| 只读账号进入列表，再直接访问 `/#/member-detail?memberId=7` | 列表隐藏详情链接，Access 将直接访问导向无权限页。 |
-| 同一只读会话查询和尝试编辑 | 查询由演示 API 授权，直接写入返回 `403`。 |
-| 编辑员访问 `/#/member-detail?memberId=9999` | 路由能匹配详情页，业务请求显示“成员不存在”。 |
+| 入口                                                       | 检查结果                                              |
+| ---------------------------------------------------------- | ----------------------------------------------------- |
+| 未登录直达 `/#/member-detail?memberId=7`                   | 跳到登录页。                                          |
+| 编辑员打开第一条记录，再刷新和返回                         | 详情解析当前 ID，刷新仍能查询，返回后共享导航仍可用。 |
+| 只读账号进入列表，再直接访问 `/#/member-detail?memberId=7` | 列表隐藏详情链接，Access 将直接访问导向无权限页。     |
+| 同一只读会话查询和尝试编辑                                 | 查询由演示 API 授权，直接写入返回 `403`。             |
+| 编辑员访问 `/#/member-detail?memberId=9999`                | 路由能匹配详情页，业务请求显示“成员不存在”。          |
 
 实际构建后用 Chrome 验证了未登录跳转、编辑员打开详情并刷新，以及只读账号直接访问时进入无权限页。另用同一示例 API 验证了只读会话写入返回 `403`。
 

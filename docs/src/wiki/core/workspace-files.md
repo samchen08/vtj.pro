@@ -11,25 +11,25 @@
 
 ## 默认本地目录
 
-| 内容 | Web / H5 | UniApp |
-| --- | --- | --- |
-| 项目索引 | `.vtj/projects/<项目 ID>.json` | `src/.vtj/projects/<项目 ID>.json` |
-| 页面和区块 DSL | `.vtj/files/<文件 ID>.json` | `src/.vtj/files/<文件 ID>.json` |
-| 页面出码 | `src/views/<filePath>.vue` | `src/pages/<filePath>.vue` |
-| 共用区块出码 | `src/components/<filePath>.vue` | `src/components/<filePath>.vue` |
-| 目标产物 | `dist/` | 随目标和脚本变化，例如 `dist/build/h5`。 |
+| 内容           | Web / H5                        | UniApp                                   |
+| -------------- | ------------------------------- | ---------------------------------------- |
+| 项目索引       | `.vtj/projects/<项目 ID>.json`  | `src/.vtj/projects/<项目 ID>.json`       |
+| 页面和区块 DSL | `.vtj/files/<文件 ID>.json`     | `src/.vtj/files/<文件 ID>.json`          |
+| 页面出码       | `src/views/<filePath>.vue`      | `src/pages/<filePath>.vue`               |
+| 共用区块出码   | `src/components/<filePath>.vue` | `src/components/<filePath>.vue`          |
+| 目标产物       | `dist/`                         | 随目标和脚本变化，例如 `dist/build/h5`。 |
 
 `filePath` 可以与 ID 不同。已有工程或宿主可通过文件协议、Vite 配置和服务实现使用不同的存放方式。查找源码时优先看文件记录和实际路径。 [模型与文件索引](./project-and-block-models.md)
 
 ## 保存有什么效果
 
-画布将操作写入节点或区块模型，引擎监听变更并调用 Service。设计器预览从当前 DSL 渲染。历史面板可用于检查或恢复编辑状态，团队仍可用 Git 审查和回溯本地 DSL 与出码文件。
+画布将操作写入节点或区块模型，引擎监听变更并调用 Service。当前画布显示内存中的编辑内容，本地设计器的独立预览按文件 ID 读取保存的 DSL。保存失败时，两处可能出现差异。历史面板可用于检查或恢复编辑状态，团队也可以用 Git 审查本地 DSL 与出码文件。
 
 对于使用文件服务的项目，是否持久保存、如何隔离项目以及如何保存历史，取决于所接入的服务。如要更换宿主，先试一次“保存 → 重启 → 再打开”。
 
 ## 发布和构建有什么效果
 
-**发布文件**读取保存后的区块 DSL，由生成器写入所选页面或区块的 Vue 源码。**整站发布**处理项目内符合发布条件的页面和本地区块。若本地代码和 DSL 都是团队维护的成果，先约定哪一份是可重新生成的来源，再决定何时手工编辑。
+本地**发布文件**按 ID 读取已保存的区块 DSL，并生成选中页面或区块的 Vue 源码。**整站发布**先处理本地区块，再处理可发布页面。UniApp 整站发布还会同步页面配置。若本地代码和 DSL 都是团队维护的成果，先约定生成文件的维护入口，再决定如何修改。
 
 应用构建消费源码和相关配置。更新了 DSL 但应用读的是 Raw 模块时，需要重新发布。已经发布但线上没变化时，再核对部署的构建产物。 [部署流程](../dev/deployment.md)
 
