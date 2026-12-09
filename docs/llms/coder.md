@@ -1,6 +1,6 @@
 # VTJ Vue 代码编写约定
 
-> 本文档描述 AI 大模型生成 Vue 组件代码时必须遵循的约定，确保输出内容能被 `@vtj/parser` 无损解析为 DSL。
+> 本文描述 AI 生成 Composition 组件的约定。迁移既有 Options 区块时按其模式处理。导入后用 DSL、预览和构建检查关键行为。
 
 ---
 
@@ -308,7 +308,7 @@ const myHook = myCustomHook(); // 不以 use 开头
 
 ## 四、数据源约定
 
-数据源方法（API 调用）必须通过 `__provider.apis` 或 `__provider.createMock` 调用，parser 会识别这种模式并提取为 DSL 的 `dataSources` 字段：
+应用通过 `__provider.apis` 调用项目 API，通过 `__provider.createMock` 创建模拟请求函数。手写请求可作为普通方法导入。若要在设计器的数据源面板维护 API，优先先登记数据源，再用出码结构检查往返。
 
 ### 4.1 API 数据源
 
@@ -324,7 +324,7 @@ const getUserList = async () => {
 
 // ✅ 正确：带参数的 API 调用
 const getUserById = async (id: string) => {
-  return __provider.apis['getUserById']({ id }).then((res: any) => {
+  return __provider.apis['getUserById']({}, { params: { id } }).then((res: any) => {
     return res.data?.data;
   });
 };
@@ -332,81 +332,20 @@ const getUserById = async (id: string) => {
 
 ### 4.2 Mock 数据源
 
-通过 `__provider.createMock` 创建模拟数据源，支持传入 mockTemplate 函数：
-
-#### 方法签名
+`__provider.createMock(mockTemplate)` 返回一个异步函数。先创建该函数，再用业务参数调用。Mock.js 需要由宿主加载，模板的返回值会交给 `Mock.mock`。
 
 ```ts
-__provider.createMock(mockTemplate?: (params?: any) => Promise<any> | any): Promise<any>
+const mockUsers = __provider.createMock((count: number) => ({
+  [`list|${count}`]: [{ 'id|+1': 1, name: '@cname', email: '@email' }]
+}));
+
+async function getListMockData(count = 10) {
+  const result = await mockUsers(count);
+  return result.list;
+}
 ```
 
-**参数说明：**
-
-- `mockTemplate`（可选）：mock 数据模板函数，返回 mock.js 格式的模板对象
-- 返回值：返回 Promise，resolve 后得到 mock 生成的数据
-
-#### 使用示例
-
-```ts
-// ✅ 正确：无参数的 Mock 数据源
-const getMockData = async () => {
-  return __provider.createMock().then((res: any) => {
-    return res;
-  });
-};
-
-// ✅ 正确：带 mockTemplate 的 Mock 数据源
-const getUserMockData = async () => {
-  return __provider
-    .createMock((params) => ({
-      'id|1-100': 1,
-      name: '@cname',
-      email: '@email',
-      'age|18-60': 18
-    }))
-    .then((res: any) => {
-      return res;
-    });
-};
-
-// ✅ 正确：根据参数动态生成 mock 数据
-const getListMockData = async (count: number = 10) => {
-  return __provider
-    .createMock((params) => ({
-      'list|10': [
-        {
-          'id|+1': 1,
-          title: '@ctitle(5, 10)',
-          'status|1': ['pending', 'active', 'completed']
-        }
-      ]
-    }))
-    .then((res: any) => {
-      return res.list;
-    });
-};
-
-// ✅ 正确：异步 mockTemplate
-const getAsyncMockData = async () => {
-  return __provider
-    .createMock(async (params) => {
-      // 可以在这里执行异步逻辑
-      const template = {
-        timestamp: () => Date.now(),
-        'data|5': [
-          {
-            id: '@id',
-            value: '@integer(100, 1000)'
-          }
-        ]
-      };
-      return template;
-    })
-    .then((res: any) => {
-      return res;
-    });
-};
-```
+这个例子演示运行时调用。如果还要在设计器的数据源面板编辑，导入后检查 `dataSources` 是否保留了模板、参数和转换。也可先在设计器登记 Mock 数据源，再对照生成代码。
 
 #### Mock 模板语法
 

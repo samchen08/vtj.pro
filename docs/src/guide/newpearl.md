@@ -81,8 +81,8 @@ export type MetaModelSourceFrom = 'dict' | 'meta' | 'parent';
 
 ### 模型管理演示
 
-:::info 数据模型管理sit环境链接
-[https://xxxx.com/#/lowcode/22nhu3xrdsm?label=%E6%A8%A1%E5%9E%8B%E7%AE%A1%E7%90%86](https://xxx.com/#/lowcode/22nhu3xrdsm?label=%E6%A8%A1%E5%9E%8B%E7%AE%A1%E7%90%86)
+::: info 数据模型管理入口
+示例路由为 `/#/lowcode/<页面 ID>?label=模型管理`。请使用当前项目的测试环境域名和页面 ID。
 :::
 
 ## 低代码开发
@@ -288,7 +288,7 @@ this.$libs.VtjUtils.MD5;
 
 ### 开发示例
 
-[https://192.168.133.89:9600/lowcode/](https://192.168.133.89:9600/lowcode/)
+在已部署的集成环境中打开 `/lowcode/`，可按下面的场景验证页面。通用练习见 [成员管理实战](../wiki/started/member-management.md)。
 
 - 单表单模型列表 》 单表编辑表单
 - 多表单模型列表 》 多表编辑表单

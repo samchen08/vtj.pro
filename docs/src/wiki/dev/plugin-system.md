@@ -1,103 +1,48 @@
-# 插件系统
+# 区块插件与设计器扩展
 
-VTJ 插件系统提供了一个可扩展性框架，允许开发人员为 VTJ 低代码平台创建和分发自定义组件、功能和集成。该系统使第三方开发人员能够扩展核心平台功能，同时保持不同 VTJ 平台实施之间的兼容性。
+区块插件向项目提供可复用的 Vue 组件。设计器扩展用于调整编辑器本身，例如改变部件、安装额外能力或替换服务。物料描述提供组件的属性、事件和插槽等可编辑信息。
 
-有关用于创建和构建插件的 CLI 工具的信息，请参阅 **CLI 和 Build System**。有关将插件与特定平台集成的详细信息，请参阅**平台实现** 。
+## 区块插件
 
-## 插件架构概述
+使用 `create-vtj` 的 `plugin` 模板，仓库实现见 `apps/plugin`。插件入口默认导出 Vue 组件。开发模式使用 Vite 和 DevTools 调试，`build` 组合模块与 UMD 构建。
 
-VTJ 插件系统遵循模块化架构，其中插件作为独立软件包开发，可与核心 VTJ 生态系统无缝集成。每个插件都是一个独立的 Vue.js 组件库，可以动态加载到 VTJ 应用程序中。
+宿主可以在 `package.json` 的 `vtj.plugins` 中声明预设插件。字段以 `BlockFile` 和示例为准，主要包括 `id`、`name`、`title`、`library`、`urls`。多个资源地址在该字段中使用逗号分隔。`PluginRepository` 还能按 DevTools 配置的依赖包名前缀发现预设插件。
 
-![](../svg/14/1.png)
+运行时根据节点的 `Plugin` 来源加载资源，并用库名定位输出。构建后需在实际宿主里验证 JS、CSS 和组件均被加载。
 
-**插件架构组件**
+## 设计器扩展
 
-## 插件包结构
+使用 `extension` 模板，仓库实现见 `apps/extension`。扩展入口导出一个工厂，接收 `VTJConfig` 并返回 `ExtensionOutput`。扩展可返回 `service` 和 `install` 等选项。宿主通过扩展配置提供资源 `urls` 和 UMD 导出名 `library`。 [设计器扩展使用指南](../../guide/extension.md)
 
-VTJ 插件遵循标准化的软件包结构，以确保与平台的构建和运行时系统兼容。插件包包括配置元数据、构建输出和类型定义。
+## 物料
 
-### 插件配置架构
+使用 `material` 模板对组件库编写设计器元数据。区块插件和设计器扩展各自有构建与加载入口，物料描述按组件实际公开的属性、事件和插槽维护。可先完成[提示组件物料的实操](./material-authoring.md)。 [物料指南](../../guide/base/materials.md)
 
-插件配置在 package.json 文件中的 vtj 键下定义：
+## 练习一 修改并构建一个区块插件
 
-| 字段    | 类型   | 描述                      |
-| ------- | ------ | ------------------------- |
-| id      | string | 唯一插件标识符            |
-| name    | string | 内部插件名称              |
-| library | string | UMD 构建的全局库名称      |
-| title   | string | 显示插件的标题            |
-| urls    | string | 资源 URL（CSS、JS、JSON） |
+```sh
+npm create vtj@latest -- -t plugin
+cd vtj-project
+npm install
+npm run dev
+```
 
-![](../svg/14/2.png)
+1. 打开生成项目的 `src/component/Example.vue`。先改一个可见的默认文本，在开发页确认源组件发生变化。
+2. 阅读 `src/index.ts` 和 `src/component/index.ts`，从默认导出跟到 Vue 组件。对照 `src/material.json`，理解 props、events 与 slots 的配置如何提供给设计器。
+3. 运行 `npm test`，再运行 `npm run build`。在 `dist/` 检查 ESM 和 UMD 文件；产物文件名可以从项目的 `package.json` 导出配置反查。
+4. 在宿主项目中装载插件，拖入一个测试区块。除了检查显示，还要检查样式、一个属性和一个事件。若安装后没有出现在项目中，检查预设发现规则、资源 URL 和 UMD 全局库名。
 
-**插件包结构和配置**
+使用仓库检验示例时，可直接在 VTJ 根目录执行 `pnpm run plugin:dev` 和 `pnpm run plugin:test`。
 
-## 插件开发工作流程
+## 练习二 修改设计器扩展中的 Logo
 
-插件开发过程与 VTJ monorepo 结构集成，并利用平台的构建工具和开发依赖项。
+```sh
+npm create vtj@latest -- -t extension
+cd vtj-project
+npm install
+npm run dev
+```
 
-### 开发依赖项
+打开生成的 `src/index.ts`，找到 `widgetManager.set('Logo', …)`，改成项目中可访问的图片地址。开发入口使用 `vite.dev.config.ts`，从打开的本地调试应用进入设计器，确认左上角 Logo 更新。
 
-VTJ 插件在开发过程中可以访问完整的 VTJ 生态系统：
-
-| 包            | 目的               |
-| ------------- | ------------------ |
-| @vtj/core     | 核心引擎和数据模型 |
-| @vtj/designer | 可视化设计器集成   |
-| @vtj/pro      | 专业的平台功能     |
-| @vtj/web      | Web 平台实用程序   |
-| @vtj/ui       | 组件库             |
-| @vtj/icons    | 图标系统           |
-| @vtj/utils    | 效用函数           |
-
-### 构建过程
-
-插件构建系统支持多种输出格式，以保证不同部署场景的兼容性：
-
-![](../svg/14/3.png)
-
-**插件构建工作流程**
-
-## 插件注册和发现
-
-VTJ 平台根据 `package.json` 文件中的配置元数据自动发现和注册插件。这将启用插件功能的动态加载和集成。
-
-### 插件发现机制
-
-插件系统使用 package.json 中的 vtj.plugins 数组来注册插件元数据：
-
-![](../svg/14/4.png)
-
-**插件发现和注册流程**
-
-## 构建系统集成
-
-插件构建系统利用 Vite 和 VTJ CLI 为不同的部署场景创建优化的捆绑包。构建过程支持开发和生产工作流程。
-
-### 构建脚本和配置
-
-| 脚本      | 命令                                       | 目的           |
-| --------- | ------------------------------------------ | -------------- |
-| dev       | cross-env DEV=true vite                    | 开发服务器     |
-| build     | vue-tsc && vite build && npm run build:umd | 完整的构建过程 |
-| build:umd | cross-env UMD=true vite build              | UMD 捆绑包生成 |
-
-![](../svg/14/5.png)
-
-## 插件打包和分发
-
-VTJ 插件打包为标准 npm 包，具有支持 ES 模块和 CommonJS 环境的特定导出配置。软件包配置可确保与各种捆绑程序和部署目标兼容。
-
-### 包导出配置
-
-插件包使用条件导出为不同的模块系统提供适当的构建：
-
-| 导出路径 | 模块类型                | 文件                           |
-| -------- | ----------------------- | ------------------------------ |
-| types    | TypeScript （类型脚本） | ./types/index.d.ts             |
-| import   | ES 模块                 | ./dist/vtj-block-plugin.mjs    |
-| main     | UMD/CommonJS            | ./dist/vtj-block-plugin.umd.js |
-
-### 版本管理
-
-插件系统遵循 VTJ monorepo 版本控制策略，在所有软件包之间保持同步版本，以确保兼容性和一致的版本
+开发验证完成后执行 `npm run build`。核对 `package.json` 中 `vtj.extension.urls`、`vtj.extension.library` 与产物。把资源接入宿主配置后，改了宿主的 `package.json` 要重启开发服务。样式能加载而 JS 没生效时，分别检查 UMD 文件的网络响应、全局库名、扩展工厂是否执行。

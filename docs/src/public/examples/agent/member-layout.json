@@ -1,0 +1,43 @@
+{
+  "type": "figma",
+  "created": "2026-12-08T00:00:00Z",
+  "layers": [
+    {
+      "id": "members",
+      "type": "FRAME",
+      "name": "成员管理参考页",
+      "layoutMode": "VERTICAL",
+      "itemSpacing": 16,
+      "absoluteBoundingBox": { "x": 0, "y": 0, "width": 960, "height": 460 },
+      "children": [
+        { "id": "title", "type": "TEXT", "characters": "成员管理" },
+        {
+          "id": "filters",
+          "type": "FRAME",
+          "name": "查询区",
+          "layoutMode": "HORIZONTAL",
+          "itemSpacing": 8,
+          "children": [
+            {
+              "id": "keyword",
+              "type": "TEXT",
+              "characters": "姓名、部门或邮箱"
+            },
+            { "id": "query", "type": "TEXT", "characters": "查询" }
+          ]
+        },
+        {
+          "id": "columns",
+          "type": "TEXT",
+          "name": "表头",
+          "characters": "姓名 / 部门 / 邮箱"
+        },
+        {
+          "id": "pagination",
+          "type": "TEXT",
+          "characters": "上一页  1 / 3  下一页"
+        }
+      ]
+    }
+  ]
+}

@@ -1,246 +1,109 @@
 # 项目集成指南
 
-通过脚手架可以快速创建新项目，但对于已有项目，本章将详细介绍如何集成VTJ低代码设计器。
-
-:::info RuoYi-Vue3 集成示例
-[https://gitee.com/newgateway/VTJ-RuoYi-Vue3](https://gitee.com/newgateway/VTJ-RuoYi-Vue3)
-:::
+已有 Vue 3 应用可以保留自己的页面、路由和接口。在本地接入设计器，用一个页面验证出码，再选择应用从 Vue 文件还是 DSL 加载内容。 [RuoYi-Vue3 集成示例](https://gitee.com/newgateway/VTJ-RuoYi-Vue3)
 
 ## 前提条件
 
-:::warning 项目技术要求
-前端工程必须是基于 **Vite + TypeScript** 的 **Vue3** 项目
-:::
-
-目前暂不支持以下项目类型：
-
-- Vue2 项目
-- 使用 Webpack 构建的项目
-- 非 TypeScript 项目
+本章以 Vue 3、Vite、Vue Router 和 TypeScript 为例。DevTools 是 Vite 插件。若只需要在代码中渲染 DSL，可先做 [最小运行时练习](../wiki/started/integration-guide.md#最小-web-运行时示例)。
 
 ## 集成步骤
 
-现有项目需按以下步骤集成VTJ低代码能力：
-
 ### 一、添加依赖包
 
-在项目中安装必要的依赖包：
-
-1. 将以下包添加到 `devDependencies`：
-
 ```sh
-npm install @vtj/cli @vtj/pro --save-dev
+npm install @vtj/web
+npm install -D @vtj/pro
 ```
 
-2. 将核心包添加到 `dependencies`：
+### 二、配置 Vite 插件
 
-```sh
-npm install @vtj/web --save
-```
+把 `createDevTools()` 加到已有插件列表，保留 Vue 插件、代理和现有别名。生成的本地区块如果使用 `@/components/…` 导入，Vite 与 TypeScript 的 `@` 别名都要指向 `src/`。
 
-### 二、配置Vite插件
-
-在项目根目录的 `vite.config.ts` 文件中引入VTJ开发工具插件：
-
-```js
+```ts
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
-
-// 导入VTJ开发工具
 import { createDevTools } from '@vtj/pro/vite';
 
-export default defineConfig({
-  plugins: [
-    vue(),
-    // 添加VTJ开发工具插件
-    createDevTools()
-  ]
-});
+export default defineConfig({ plugins: [vue(), createDevTools()] });
 ```
 
-:::tip 插件作用
-此插件提供：
-
-- 实时设计器预览
-- 热重载支持
-- 低代码组件编译
-  :::
+启动开发服务后，在终端给出的应用地址下打开 `/__vtj__/#/`。本地服务会初始化项目配置。先建立并发布问候页面，确认出现 `src/views/greeting.vue`。 [从画布到 Vue 文件](../wiki/started/index.md)
 
 ### 三、改造应用入口
 
-需要对项目入口文件 `main.ts` 进行改造，以支持低代码生成的组件：
+下面参考 Web 模板。在原有 `src/main.ts` 中保留业务插件，装配 Raw 模式的 Provider，再挂载原有应用。示例假定项目已有 `App.vue`、Vue Router 和 Sass 支持。
 
-```js
+```ts
 import { createApp } from 'vue';
-// 1. 引入VTJ核心功能
 import {
-  createProvider,
-  LocalService,
+  ContextMode,
   createModules,
-  NodeEnv
+  createProvider,
+  createServiceRequest,
+  LocalService,
+  NodeEnv,
+  notify
 } from '@vtj/web';
-
-// 2. 引入组件库样式
 import '@vtj/web/src/index.scss';
-
-import './style.css';
 import App from './App.vue';
 import router from './router';
+import { name } from '../package.json';
 
-const app = createApp(App);
-
-// 3. 实例化低代码服务
-// 注意：LocalService仅适用于开发环境
-// 生产环境需实现RemoteService接口
-const service = new LocalService();
-
-// 4. 创建VTJ提供者实例
-const { provider, onReady } = createProvider({
-  // 设置运行环境
-  nodeEnv: process.env.NODE_ENV as NodeEnv,
-
-  // 注册应用模块
-  modules: createModules(),
-
-  // 注入服务实例
-  service,
-
-  // 注入路由实例
-  router
+const { provider, ready } = createProvider({
+  nodeEnv: import.meta.env.DEV ? NodeEnv.Development : NodeEnv.Production,
+  mode: ContextMode.Raw,
+  project: { id: name },
+  modules: createModules(ContextMode.Raw),
+  service: new LocalService(createServiceRequest(notify)),
+  router,
+  enableStaticRoute: true
 });
 
-// 5. 初始化完成后挂载应用
-onReady(async () => {
-  app.use(router);
-  app.use(provider);
-  app.mount('#app');
-});
+ready
+  .then(() => {
+    const app = createApp(App);
+    app.use(router);
+    app.use(provider);
+    app.mount('#app');
+  })
+  .catch((error) => {
+    console.error('VTJ 初始化失败', error);
+  });
 ```
 
-关键改造点说明：
-
-1. **核心功能导入**：从 `@vtj/web` 引入必要的功能模块
-2. **样式引入**：确保加载组件库样式
-3. **服务实例化**：
-   - `LocalService`：开发环境使用本地服务
-   - 生产环境需实现远程服务接口
-4. **提供者创建**：配置运行环境和依赖模块
-5. **异步初始化**：确保所有依赖就绪后再挂载应用
+项目 ID 要与设计器生成的项目 JSON 对应。现有应用若打算自行注册出码组件的路由，可保留原路由配置并按需调整 Provider 的路由选项。需要把 VTJ 路由挂在已有布局时，参考 [多页面后台实战](../wiki/started/member-admin.md)。
 
 ### 四、添加异步支持
 
-由于低代码组件采用异步加载，需在 `App.vue` 中添加 `<Suspense>` 组件：
+DSL 渲染器通过异步 `setup` 初始化。动态加载 VTJ 页面时，可用下面的布局保留加载反馈。要处理错误，可在上层组件用 `onErrorCaptured` 或配置应用的错误处理器。
 
-```html
+```vue
 <template>
-  <!-- 添加异步加载边界 -->
   <Suspense>
-    <router-view></router-view>
+    <RouterView />
+    <template #fallback>
+      <p>正在加载页面…</p>
+    </template>
   </Suspense>
 </template>
-
-<script lang="ts" setup>
-  import { Suspense } from 'vue';
-</script>
 ```
 
-:::warning 为什么需要Suspense？
-VTJ生成的组件是异步加载的，`<Suspense>` 提供：
+### 五、配置 TypeScript
 
-- 加载状态处理
-- 错误边界捕获
-- 异步组件生命周期管理
-  :::
-
-### 五、配置TypeScript
-
-在 `tsconfig.json` 中排除 `.vtj` 目录的检查：
-
-```json
-{
-  "exclude": [".vtj"]
-}
-```
-
-:::info 排除原因
-`.vtj` 目录包含：
-
-- 运行时生成的临时文件
-- 设计器元数据
-- 低代码编译中间产物
-  :::
+若工程的类型检查会扫描 `.vtj/` 内的草稿，按实际目录收窄 TypeScript 的 `include`，或者把该目录加入现有 `exclude`。继续检查 `src/views/` 和 `src/components/` 中进入应用构建的 Vue 文件。
 
 ## 进阶配置
 
 ### 二级目录部署
 
-当项目配置了 `base` 路径时，需同步设置 `staticBase`：
+同步设置 Vite 的 `base`、DevTools 的 `staticBase` 和路由基路径。已有 Hash 路由可使用 `createWebHashHistory(import.meta.env.BASE_URL)`。在构建产物分别检查应用深层路由、静态资源和接口。 [完整的子路径配置](../wiki/dev/deployment.md#配置一遍-web-子路径)
 
-```js
-import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import { createDevTools } from '@vtj/pro/vite';
+### History 路由模式适配
 
-// 设置基础路径
-const base = '/sub/';
-
-export default defineConfig({
-  base,
-  plugins: [
-    vue(),
-    createDevTools({
-      // 同步设置静态资源基础路径
-      staticBase: base
-    })
-  ]
-});
-```
-
-### History路由模式适配
-
-使用 `createWebHistory` 路由模式时，需设置物料路径：
-
-```js
-const { provider, onReady } = createProvider({
-  // 关键：设置物料基础路径
-  materialPath: '/',
-
-  nodeEnv: process.env.NODE_ENV as NodeEnv,
-  modules: createModules(),
-  service,
-  router
-});
-```
-
-:::warning 物料路径说明
-内置物料存储在：
-
-```
-/node_modules/@vtj/materials/dist/
-```
-
-`materialPath` 确保正确加载这些资源
-:::
-
-## 设计器使用指南
-
-项目启动后，可在页面右下角激活设计器：
-
-![设计器入口](../assets/vite-app.png)
-
-### 设计器功能
-
-1. **页面编辑**：实时修改当前页面
-2. **组件拖拽**：从物料库添加组件
-3. **属性配置**：可视化调整组件属性
-4. **代码生成**：导出Vue单文件组件
+使用 `createWebHistory(import.meta.env.BASE_URL)` 时，静态服务器需要为应用路由回退到入口 HTML。为 Runtime 模式加载相对地址的物料时，可将 Provider 的 `materialPath` 设为相应资源基路径，并核对深层路由中 JS、CSS 的实际请求地址。
 
 ### 生产环境部署
 
-1. 实现 `RemoteService` 接口替代 `LocalService`
-2. 部署物料资源到CDN
-3. 配置API端点获取设计数据
-
-:::warning 安全提示
-生产环境务必移除 `createDevTools()` 插件
-:::
+- **Raw 模式。** 发布页面和依赖的本地区块，再构建已有 Vue 应用。项目配置和发布的 Vue 模块都要进入构建模块表。
+- **Runtime 模式。** 动态读取项目配置和区块 DSL 时，按需提供 `Service.init` 与 `Service.getFile`，并配置依赖资源。 [独立 HTTP 文件服务](../wiki/dev/remote-file-service.md)
+- **部署后验收。** 在实际路由验证渲染和接口，把项目编辑与文件写入交由相应的设计器宿主处理。 [发布、构建与部署](../wiki/dev/deployment.md)

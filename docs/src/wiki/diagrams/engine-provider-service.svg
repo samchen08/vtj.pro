@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="340" viewBox="0 0 960 340" role="img" aria-labelledby="title desc">
+  <title id="title">设计器与独立应用怎样启动</title>
+  <desc id="desc">设计器由 Engine 调用文件服务并建立项目模型，Design Provider 协助创建画布；独立应用由 Provider 从模块表或服务读取项目，装配并安装到 Vue。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .heading { font-size: 20px; font-weight: 680; fill: #13263F; }
+      .node { font-size: 17px; font-weight: 650; fill: #13263F; }
+      .detail { font-size: 14px; fill: #344964; }
+      .edge { fill: none; stroke: #667A9A; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="338" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="42" class="heading">设计器启动</text>
+  <rect x="32" y="60" width="197" height="76" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="48" y="88" class="node">Engine</text>
+  <text x="48" y="113" class="detail">创建编辑会话</text>
+  <rect x="265" y="60" width="197" height="76" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+  <text x="281" y="88" class="node">Service.init</text>
+  <text x="281" y="113" class="detail">返回项目 DSL</text>
+  <rect x="499" y="60" width="197" height="76" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+  <text x="515" y="88" class="node">ProjectModel</text>
+  <text x="515" y="113" class="detail">由 Design Provider 共用</text>
+  <rect x="732" y="60" width="196" height="76" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="748" y="88" class="node">Simulator</text>
+  <text x="748" y="113" class="detail">准备 iframe 并渲染画布</text>
+  <path class="edge" d="M229 98 H259"/>
+  <path class="edge" d="M462 98 H493"/>
+  <path class="edge" d="M696 98 H726"/>
+  <path d="M32 170 H928" fill="none" stroke="#D4DFED"/>
+  <text x="32" y="205" class="heading">独立应用启动</text>
+  <rect x="32" y="224" width="197" height="76" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="48" y="252" class="node">createProvider</text>
+  <text x="48" y="277" class="detail">选 Runtime 或 Raw</text>
+  <rect x="265" y="224" width="197" height="76" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+  <text x="281" y="252" class="node">加载项目</text>
+  <text x="281" y="277" class="detail">模块表或 Service.init</text>
+  <rect x="499" y="224" width="197" height="76" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+  <text x="515" y="252" class="node">Provider 就绪</text>
+  <text x="515" y="277" class="detail">装配资源、API、路由</text>
+  <rect x="732" y="224" width="196" height="76" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+  <text x="748" y="252" class="node">挂载 Vue 应用</text>
+  <text x="748" y="277" class="detail">先 app.use(provider)</text>
+  <path class="edge" d="M229 262 H259"/>
+  <path class="edge" d="M462 262 H493"/>
+  <path class="edge" d="M696 262 H726"/>
+</svg>

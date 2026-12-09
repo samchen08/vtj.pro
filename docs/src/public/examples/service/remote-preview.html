@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HTTP 文件服务预览</title>
+    <style>
+      body {
+        max-width: 44rem;
+        margin: 3rem auto;
+        padding: 0 1rem;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      section {
+        margin: 1rem 0;
+        padding: 1rem;
+        border: 1px solid #ccd5e0;
+        border-radius: 8px;
+      }
+      button {
+        margin: 0.5rem 0.5rem 0 0;
+        padding: 0.35rem 0.7rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { BaseService, ContextMode, createProvider } from '@vtj/renderer';
+      import { createApp, h, shallowRef, Suspense } from 'vue';
+
+      const fileId = 'remote-greeting';
+
+      async function readJson(path) {
+        const response = await fetch('/projects/' + path);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      }
+
+      class PreviewService extends BaseService {
+        init(project) {
+          return readJson(project.id);
+        }
+
+        getFile(id, project) {
+          return readJson(`${project.id}/files/${id}`);
+        }
+      }
+
+      const { provider, ready } = createProvider({
+        mode: ContextMode.Runtime,
+        project: { id: 'remote-demo' },
+        service: new PreviewService()
+      });
+
+      const app = createApp({
+        setup() {
+          const page = shallowRef(null);
+          const error = shallowRef('');
+          const busy = shallowRef(false);
+          const renderKey = shallowRef(0);
+
+          async function load(fresh = false) {
+            busy.value = true;
+            error.value = '';
+            try {
+              await ready;
+              if (fresh) provider.clearDslCache(fileId);
+              page.value = await provider.getRenderComponent(fileId);
+              renderKey.value += 1;
+              if (!page.value) throw new Error('没有读到区块 DSL');
+            } catch (problem) {
+              error.value = problem.message;
+            } finally {
+              busy.value = false;
+            }
+          }
+
+          void load();
+          return () =>
+            h('main', [
+              h('h1', 'HTTP 文件服务预览'),
+              h('p', `${provider.mode} · ${fileId}`),
+              h(
+                'button',
+                {
+                  disabled: busy.value,
+                  onClick: () => load()
+                },
+                '使用当前缓存'
+              ),
+              h(
+                'button',
+                {
+                  disabled: busy.value,
+                  onClick: () => load(true)
+                },
+                '清缓存并重读'
+              ),
+              error.value && h('p', { role: 'alert' }, error.value),
+              page.value &&
+                h('section', { 'aria-label': '渲染预览' }, [
+                  h(
+                    Suspense,
+                    { key: renderKey.value },
+                    {
+                      default: () => h(page.value),
+                      fallback: () => h('p', '正在渲染区块…')
+                    }
+                  )
+                ])
+            ]);
+        }
+      });
+      app.use(provider);
+      app.mount('#app');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,51 @@
+{
+  "version": "wiki-layout-1",
+  "cases": [
+    {
+      "id": "attachment-layout-01",
+      "category": "attachment-layout",
+      "prompt": "在现有空白成员页使用成员布局 JSON，生成查询、表格、分页和空状态。核对桌面和小于 640px 的窄屏布局。",
+      "requiredTools": ["active", "refresh"],
+      "assertions": [
+        "plan_valid",
+        "runtime_passed",
+        "search_paging_reset_and_empty",
+        "desktop_query_row",
+        "narrow_query_stack"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "caseId": "attachment-layout-01",
+      "model": "auto",
+      "finalStatus": "completed",
+      "plan": {
+        "intent": "将成员布局识别练习页改造为成员布局验收页",
+        "safety": "write",
+        "steps": [
+          { "id": "open", "type": "tool_call", "description": "切换到当前目标页面文件" },
+          {
+            "id": "layout",
+            "type": "vue_code",
+            "description": "生成查询、表格、分页、空状态及响应式布局",
+            "dependsOn": ["open"]
+          },
+          {
+            "id": "preview",
+            "type": "tool_call",
+            "description": "刷新预览并检查运行时错误",
+            "dependsOn": ["layout"]
+          }
+        ]
+      },
+      "steps": [{ "action": "active" }, { "action": "refresh" }],
+      "verificationPassed": true,
+      "assertions": {
+        "search_paging_reset_and_empty": true,
+        "desktop_query_row": true,
+        "narrow_query_stack": true
+      }
+    }
+  ]
+}

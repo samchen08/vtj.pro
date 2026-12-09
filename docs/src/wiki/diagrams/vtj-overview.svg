@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="381" viewBox="0 0 960 381" role="img" aria-labelledby="title desc">
+  <title id="title">VTJ 页面怎样从设计走向应用</title>
+  <desc id="desc">设计器、源码导入和智能体影响项目 DSL。运行时可以直接渲染 DSL，发布时可生成 Vue 文件。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 25px; font-weight: 700; fill: #13263F; }
+      .subtitle { font-size: 16px; fill: #445B77; }
+      .node { font-size: 18px; font-weight: 660; }
+      .detail { font-size: 15px; fill: #344964; }
+      .label { font-size: 14px; fill: #415976; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="379" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="43" class="title">VTJ 页面怎样从设计走向应用</text>
+  <text x="32" y="71" class="subtitle">同一个区块 DSL 支持继续编辑、运行时渲染和生成 Vue 源码。</text>
+  <g>
+    <rect x="32" y="115" width="232" height="91" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="49" y="144" class="node" fill="#1A4A89">设计器 / 智能体</text>
+    <text x="49" y="168" class="detail">通过编辑模型应用变更</text>
+    <text x="49" y="189" class="detail">保留节点结构与绑定</text>
+  </g>
+  <g>
+    <rect x="32" y="248" width="232" height="91" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="49" y="277" class="node" fill="#1A4A89">已有 Vue SFC</text>
+    <text x="49" y="301" class="detail">由解析器读取支持的结构</text>
+    <text x="49" y="322" class="detail">导入后在画布检查结果</text>
+  </g>
+  <g>
+    <rect x="361" y="178" width="235" height="99" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="378" y="207" class="node" fill="#324660">项目与区块 DSL</text>
+    <text x="378" y="231" class="detail">项目索引关联页面与区块</text>
+    <text x="378" y="252" class="detail">区块描述节点、状态、事件</text>
+  </g>
+  <g>
+    <rect x="696" y="115" width="232" height="91" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="713" y="144" class="node" fill="#155F4D">DSL 运行时</text>
+    <text x="713" y="168" class="detail">Provider 加载区块</text>
+    <text x="713" y="189" class="detail">渲染器创建 Vue 组件</text>
+  </g>
+  <g>
+    <rect x="696" y="248" width="232" height="91" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+    <text x="713" y="277" class="node" fill="#744A19">Vue SFC 出码</text>
+    <text x="713" y="301" class="detail">生成器输出源码文件</text>
+    <text x="713" y="322" class="detail">应用构建并加载模块</text>
+  </g>
+  <path d="M264 162 H310 V203 H355" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M264 294 H310 V252 H355" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M596 203 H647 V162 H690" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M596 252 H647 V294 H690" fill="none" stroke="#667A9A" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+</svg>
