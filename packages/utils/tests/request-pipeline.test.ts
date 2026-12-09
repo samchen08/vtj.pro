@@ -217,7 +217,7 @@ describe('Request 请求流水线', () => {
     expect(adapter.mock.calls[1][0].headers.has('X-Trace')).toBe(false);
   });
 
-  test('确认业务警告后按原路径和请求体重发一次', async () => {
+  test('确认业务警告后按原路径、查询参数和请求体重发一次', async () => {
     const warning = { code: 'review', msg: '确认覆盖草稿' };
     const adapter = vi
       .fn<AxiosAdapter>(async (config) => reply(config))
@@ -247,6 +247,7 @@ describe('Request 请求流水线', () => {
       method: 'put',
       headers: { 'X-Trace': 'draft' },
       params: { id: 5 },
+      query: { revision: 1, tags: ['draft', 'review'] },
       data: { title: 'New title' }
     });
     await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(1));
@@ -262,6 +263,7 @@ describe('Request 请求流水线', () => {
     await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
     expect(adapter).toHaveBeenCalledTimes(2);
     const [[first], [second]] = adapter.mock.calls;
+    expect(first.params).toEqual({ revision: 1, tags: ['draft', 'review'] });
     expect(JSON.parse(first.data)).toEqual({ title: 'New title' });
     expect(JSON.parse(second.data)).toEqual({
       title: 'New title',
@@ -269,7 +271,8 @@ describe('Request 请求流水线', () => {
     });
     expect(second).toMatchObject({
       url: '/drafts/5',
-      method: 'put'
+      method: 'put',
+      params: first.params
     });
     expect(second.headers.get('X-Trace')).toBe('draft');
     expect(first.headers.get(LOCAL_REQUEST_ID)).toEqual(expect.any(String));
@@ -277,6 +280,37 @@ describe('Request 请求流水线', () => {
       first.headers.get(LOCAL_REQUEST_ID)
     );
     expect(request.records).toEqual({});
+  });
+
+  test('GET 确认重发时在原查询参数上追加确认标记', async () => {
+    const adapter = vi
+      .fn<AxiosAdapter>(async (config) => reply(config))
+      .mockImplementationOnce(async (config) =>
+        reply(config, { code: 'review' })
+      );
+    const request = new Request({
+      adapter,
+      settings: {
+        skipWarn: { code: 'review', executor: (resolve) => resolve(undefined) }
+      }
+    });
+
+    await expect(
+      request.send({
+        url: '/drafts',
+        data: { revision: 0, format: 'short' },
+        query: { revision: 1, include: 'author' }
+      })
+    ).resolves.toBe('ok');
+
+    expect(adapter).toHaveBeenCalledTimes(2);
+    const [[first], [second]] = adapter.mock.calls;
+    expect(first.params).toEqual({
+      revision: 1,
+      format: 'short',
+      include: 'author'
+    });
+    expect(second.params).toEqual({ ...first.params, skipWarn: true });
   });
 
   test('更换警告处理器后，取消确认会拒绝原请求', async () => {

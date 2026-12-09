@@ -8,11 +8,21 @@ import { parseScripts } from '../src/vue/scripts';
 const project: ProjectSchema = { name: 'Orders' };
 
 describe('Options API 核心解析', () => {
-  test('从生成的 SFC 恢复 API 引用和嵌套响应转换', async () => {
+  test.each([
+    ['生成的 SFC', ''],
+    [
+      '含无效图标导入的 SFC',
+      "import { VtjIconDoesNotExist } from '@vtj/icons';"
+    ]
+  ])('%s 保留 API 引用、自定义测试参数和响应转换', async (_, extraImport) => {
     const loadOrders: DataSourceSchema = {
       name: 'loadOrders',
       type: 'api',
       ref: 'listOrders',
+      test: {
+        type: 'JSFunction',
+        value: "() => this.runApi({ page: 2, tags: ['待审核'] })"
+      },
       transform: {
         type: 'JSFunction',
         value: '(res) => res.data.map(({ id }) => String(id))'
@@ -46,7 +56,7 @@ describe('Options API 核心解析', () => {
       id: 'orders',
       name: 'Orders',
       project: ordersProject,
-      source
+      source: source.replace(/<script\b[^>]*>/, `$&\n${extraImport}`)
     });
 
     expect(result.dataSources?.loadOrders).toMatchObject({
@@ -73,6 +83,7 @@ describe('Options API 核心解析', () => {
       `export default defineComponent({
         methods: {
           async mockOrders(...args) {
+            /* @preserve 示例订单数据 */
             // DataSource: ${base64(JSON.stringify(mock))}
             return await this.provider.createMock(${mock.mockTemplate?.value})
               .apply(this, args);
