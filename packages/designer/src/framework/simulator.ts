@@ -82,6 +82,7 @@ export class Simulator extends Base {
   public materialPath: string;
   public rendered: Ref<symbol> = ref(Symbol());
   public enhance?: EnhanceConfig;
+  private renderVersion = 0;
   constructor(options: SimulatorOptions) {
     super();
     const { engine, materialPath, enhance } = options;
@@ -194,6 +195,7 @@ export class Simulator extends Base {
   }
 
   private setup(iframe: HTMLIFrameElement, deps: Dependencie[] = []) {
+    const version = ++this.renderVersion;
     const cw = iframe.contentWindow;
     if (!cw) {
       logger.warn('Simulator contentWindow is null');
@@ -234,7 +236,7 @@ export class Simulator extends Base {
        __simulator__.emitReady(${JSON.stringify(libraryExports)},
         ${JSON.stringify(materialExports)}, 
     ${JSON.stringify(materialMapLibrary)},
-    ${JSON.stringify(libraryLocaleMap)}
+    ${JSON.stringify(libraryLocaleMap)}, ${version}
     );
      </script> 
      </html>
@@ -246,11 +248,14 @@ export class Simulator extends Base {
     libraryExports: string[] = [],
     materialExports: string[] = [],
     materialMapLibrary: Record<string, string> = {},
-    libraryLocaleMap: Record<string, string> = {}
+    libraryLocaleMap: Record<string, string> = {},
+    version = this.renderVersion
   ) {
+    const cw = this.contentWindow as any;
+    if (!cw || version !== this.renderVersion) return;
+    const renderVersion = ++this.renderVersion;
     this.renderer?.dispose();
     this.renderer = null;
-    const cw = this.contentWindow as any;
     const { assets, service, current, provider, project, report } = this.engine;
     const materialMap = provider.materials || {};
     const materials: Material[] = [];
@@ -262,6 +267,9 @@ export class Simulator extends Base {
         materials.push(material);
       } catch (e) {
         console.warn(e);
+      }
+      if (renderVersion !== this.renderVersion || cw !== this.contentWindow) {
+        return;
       }
     }
     assets.clearCaches();
@@ -394,6 +402,7 @@ export class Simulator extends Base {
   }
 
   dispose() {
+    this.renderVersion++;
     this.renderer?.dispose();
     this.designer.value?.dispose();
     this.contentWindow = null;

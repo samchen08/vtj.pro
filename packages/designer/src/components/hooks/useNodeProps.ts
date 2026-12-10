@@ -1,11 +1,7 @@
-import { type ComputedRef, computed, ref, watch } from 'vue';
-import {
-  isBlock,
-  type MaterialSetter,
-  type MaterialProp,
-  type MaterialDescription
-} from '@vtj/core';
+import { type ComputedRef, computed } from 'vue';
+import { isBlock, type MaterialSetter, type MaterialProp } from '@vtj/core';
 import { type DesignHelper, useEngine } from '../../framework';
+import { useBlockMaterial } from './useBlockMaterial';
 
 const defaultSetters: MaterialSetter[] = [
   {
@@ -28,20 +24,7 @@ export function useNodeProps(
     return isBlock(model) ? null : model;
   });
 
-  const blockMaterial = ref<MaterialDescription>();
-
-  watch(
-    node,
-    async (v) => {
-      if (v?.from) {
-        blockMaterial.value =
-          (await engine.assets.getBlockMaterial(v.from)) || undefined;
-      } else {
-        blockMaterial.value = undefined;
-      }
-    },
-    { immediate: true }
-  );
+  const blockMaterial = useBlockMaterial(node, engine.assets);
 
   const commonProps = computed<MaterialSetter[]>(() => {
     if (!node.value) return [];

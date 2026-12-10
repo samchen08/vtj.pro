@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.14.3](https://gitee.com/newgateway/vtj/compare/@vtj/cli@0.14.2...@vtj/cli@0.14.3) (2026-12-10)
+
+**Note:** Version bump only for package @vtj/cli
+
+
+
+
+
 ## [0.14.2](https://gitee.com/newgateway/vtj/compare/@vtj/cli@0.14.0...@vtj/cli@0.14.2) (2026-08-27)
 
 

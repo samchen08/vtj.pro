@@ -11,7 +11,7 @@ import {
   type App,
   type VNode
 } from 'vue';
-import type { BlockSchema } from '@vtj/core';
+import type { BlockSchema, JSExpression } from '@vtj/core';
 import {
   clearLoaderCache,
   ContextMode,
@@ -20,6 +20,10 @@ import {
 } from '../src';
 
 const mounted: Array<{ app: App; host: HTMLElement }> = [];
+
+function expression(value: string): JSExpression {
+  return { type: 'JSExpression', value };
+}
 
 async function settle() {
   for (let i = 0; i < 2; i++) {
@@ -1288,6 +1292,283 @@ describe('renderer runtime integration', () => {
     await settle();
 
     expect(button.textContent).toBe('2');
+  });
+
+  test('条件分支随 props 切换，并保持相邻条件链独立', async () => {
+    const phase = ref('pending');
+    const dsl: BlockSchema = {
+      id: 'conditional-page',
+      name: 'ConditionalPage',
+      props: [{ name: 'phase', type: 'String' }],
+      nodes: [
+        {
+          id: 'phase-chain',
+          name: 'section',
+          props: { class: 'phase-chain' },
+          children: [
+            {
+              id: 'pending',
+              name: 'span',
+              children: '等待',
+              directives: [
+                { name: 'v-if', value: expression('this.phase === "pending"') }
+              ]
+            },
+            {
+              id: 'ready',
+              name: 'span',
+              children: '完成',
+              directives: [
+                {
+                  name: 'v-else-if',
+                  value: expression('this.phase === "ready"')
+                }
+              ]
+            },
+            {
+              id: 'failed',
+              name: 'span',
+              children: '失败',
+              directives: [{ name: 'v-else' }]
+            }
+          ]
+        },
+        {
+          id: 'adjacent-chains',
+          name: 'section',
+          props: { class: 'adjacent-chains' },
+          children: [
+            {
+              id: 'independent-hidden',
+              name: 'span',
+              children: '隐藏',
+              directives: [{ name: 'v-if', value: expression('false') }]
+            },
+            {
+              id: 'independent-visible',
+              name: 'span',
+              children: '独立链',
+              directives: [{ name: 'v-if', value: expression('true') }]
+            },
+            {
+              id: 'independent-fallback',
+              name: 'span',
+              children: '独立回退',
+              directives: [{ name: 'v-else' }]
+            }
+          ]
+        }
+      ]
+    };
+    const { renderer } = createRenderer({
+      dsl,
+      mode: ContextMode.Runtime,
+      window
+    });
+    const { host } = await mount(() => h(renderer, { phase: phase.value }));
+    const current = () => host.querySelector('.phase-chain')?.textContent;
+
+    expect(current()).toBe('等待');
+    phase.value = 'ready';
+    await settle();
+    expect(current()).toBe('完成');
+
+    phase.value = 'failed';
+    await settle();
+    expect(current()).toBe('失败');
+    expect(host.querySelector('.adjacent-chains')?.textContent).toBe('独立链');
+  });
+
+  test('Enter 处理器接收原始事件，并将状态变更传给注册指令', async () => {
+    const markUpdated = vi.fn();
+    const markMounted = vi.fn();
+    const dsl: BlockSchema = {
+      id: 'directive-page',
+      name: 'DirectivePage',
+      state: { label: '初始' },
+      methods: {
+        commit: {
+          type: 'JSFunction',
+          value: 'function (key) { this.state.label = key; }'
+        }
+      },
+      nodes: [
+        {
+          id: 'keyboard-input',
+          name: 'input',
+          events: {
+            keydown: {
+              name: 'keydown',
+              modifiers: { enter: true },
+              handler: { type: 'JSFunction', value: 'this.commit($event.key)' }
+            }
+          }
+        },
+        {
+          id: 'marked-label',
+          name: 'span',
+          children: expression('this.state.label'),
+          directives: [
+            {
+              name: 'mark-label',
+              value: expression('this.state.label'),
+              arg: 'label',
+              modifiers: { quiet: true }
+            },
+            { name: 'missing-label' }
+          ]
+        },
+        {
+          id: 'reset-label',
+          name: 'button',
+          children: '重置',
+          events: {
+            click: {
+              name: 'click',
+              handler: {
+                type: 'JSFunction',
+                value: 'this.state.label = "重置"'
+              }
+            }
+          }
+        }
+      ]
+    };
+    const { renderer } = createRenderer({
+      dsl,
+      mode: ContextMode.Runtime,
+      window
+    });
+    const { host } = await mount(
+      () => h(renderer),
+      (app) =>
+        app.directive('mark-label', {
+          mounted: markMounted,
+          updated: markUpdated
+        })
+    );
+    const input = host.querySelector('input')!;
+    const label = host.querySelector('span');
+    expect(markMounted.mock.calls[0].slice(0, 2)).toEqual([
+      label,
+      expect.objectContaining({
+        value: '初始',
+        arg: 'label',
+        modifiers: { quiet: true }
+      })
+    ]);
+
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    await settle();
+    expect(label?.textContent).toBe('初始');
+
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    await settle();
+    expect(label?.textContent).toBe('Enter');
+    expect(markUpdated.mock.lastCall?.[1]).toMatchObject({
+      value: 'Enter',
+      oldValue: '初始'
+    });
+
+    host.querySelector('button')!.click();
+    await settle();
+    expect(label?.textContent).toBe('重置');
+  });
+
+  test('作用域插槽更新后，事件读取最新的行数据', async () => {
+    const RowHost = defineComponent({
+      props: { label: String },
+      setup(props, { slots }) {
+        return () =>
+          h('section', slots.row?.({ record: { label: props.label } }));
+      }
+    });
+    const text = ref('旧记录');
+    const select = vi.fn();
+    const dsl: BlockSchema = {
+      id: 'scoped-row-page',
+      name: 'ScopedRowPage',
+      props: [{ name: 'label', type: 'String' }],
+      emits: ['select'],
+      nodes: [
+        {
+          id: 'row-host',
+          name: 'RowHost',
+          props: { label: expression('this.label') },
+          children: [
+            {
+              id: 'row-action',
+              name: 'button',
+              slot: { name: 'row', scope: 'scope' },
+              children: expression('this.scope.record.label'),
+              events: {
+                click: {
+                  name: 'click',
+                  handler: {
+                    type: 'JSFunction',
+                    value: '() => this.$emit("select", this.scope.record.label)'
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    };
+    const { renderer } = createRenderer({
+      dsl,
+      mode: ContextMode.Runtime,
+      components: { RowHost },
+      window
+    });
+    const { host } = await mount(() =>
+      h(renderer, { label: text.value, onSelect: select })
+    );
+
+    host.querySelector('button')!.click();
+    expect(select).toHaveBeenNthCalledWith(1, '旧记录');
+    text.value = '新记录';
+    await settle();
+    const button = host.querySelector('button')!;
+    expect(button.textContent).toBe('新记录');
+    button.click();
+    expect(select).toHaveBeenNthCalledWith(2, '新记录');
+  });
+
+  test('插槽出口传递属性，缺少外部插槽时渲染默认子节点', async () => {
+    const dsl: BlockSchema = {
+      id: 'slot-outlet-page',
+      name: 'SlotOutletPage',
+      nodes: [
+        {
+          id: 'caption-outlet',
+          name: 'slot',
+          props: { name: 'caption', label: '记录详情' },
+          children: [
+            { id: 'caption-fallback', name: 'em', children: '默认详情' }
+          ]
+        }
+      ]
+    };
+    const { renderer } = createRenderer({
+      dsl,
+      mode: ContextMode.Runtime,
+      window
+    });
+    const fallback = await mount(() => h(renderer));
+    const provided = await mount(() =>
+      h(renderer, null, {
+        caption: ({ label }: { label: string }) => h('strong', label)
+      })
+    );
+
+    expect(fallback.host.querySelector('em')?.textContent).toBe('默认详情');
+    expect(provided.host.querySelector('strong')?.textContent).toBe('记录详情');
+    expect(provided.host.querySelector('em')).toBeNull();
   });
 
   test('injects scoped css and adds data-v scope to component root', async () => {

@@ -1,6 +1,13 @@
 import { delay, uid, storage } from '@vtj/utils';
 import { watch, shallowRef, onUnmounted } from 'vue';
-import { isNode, NodeModel, isBlockSchema, cloneDsl } from '@vtj/core';
+import {
+  isNode,
+  NodeModel,
+  isBlockSchema,
+  cloneDsl,
+  type BlockSchema,
+  type NodeSchema
+} from '@vtj/core';
 import { useClipboard } from '@vueuse/core';
 import { ElMessage } from 'element-plus';
 import hotkeys from 'hotkeys-js';
@@ -59,6 +66,50 @@ export const SELECT_ALL_KEYS = 'ctrl+a, command+a';
 
 // 粘贴板数据缓存Key
 const CACHE_KEY = 'Designer_Clipboard__';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isClipboardNode(value: unknown): value is NodeSchema {
+  if (
+    !isRecord(value) ||
+    typeof value.name !== 'string' ||
+    !value.name.trim()
+  ) {
+    return false;
+  }
+  const { children, props, events, directives } = value;
+  if (Array.isArray(children) && !children.every(isClipboardNode)) return false;
+  return (
+    (props === undefined || isRecord(props)) &&
+    (events === undefined ||
+      (isRecord(events) && Object.values(events).every(isRecord))) &&
+    (directives === undefined ||
+      (Array.isArray(directives) && directives.every(isRecord)))
+  );
+}
+
+function readClipboardDsl(content: string): BlockSchema | NodeSchema | null {
+  try {
+    const dsl: unknown = JSON.parse(content);
+    if (!isRecord(dsl)) return null;
+    if (isBlockSchema(dsl)) {
+      const { name, nodes } = dsl;
+      if (typeof name !== 'string' || !name.trim()) return null;
+      if (
+        nodes !== undefined &&
+        (!Array.isArray(nodes) || !nodes.every(isClipboardNode))
+      ) {
+        return null;
+      }
+      return dsl;
+    }
+    return isClipboardNode(dsl) ? dsl : null;
+  } catch {
+    return null;
+  }
+}
 
 export function useHotkeys() {
   const engine = useEngine();
@@ -284,7 +335,10 @@ export function useHotkeys() {
     const { current, selected, designer } = getSelected();
     if (designer && current && selected) {
       const content = text.value || storage.get(CACHE_KEY, { type: 'session' });
-      const dsl = content ? JSON.parse(content) : null;
+      const dsl =
+        typeof content === 'string' && content
+          ? readClipboardDsl(content)
+          : null;
       if (!dsl) return;
       dsl.id = uid();
       if (isBlockSchema(dsl)) {

@@ -1,7 +1,7 @@
 import { parse, compileTemplate } from '@vue/compiler-sfc';
 import { parse as babelParse } from '@babel/parser';
 import traverse from '@babel/traverse';
-import generate from '@babel/generator';
+import generate, { type GeneratorOptions } from '@babel/generator';
 import type { Node } from '@babel/types';
 import type { TraverseOptions, Visitor } from '@babel/traverse';
 import type { JSExpression, JSFunction, NodeSchema } from '@vtj/core';
@@ -33,7 +33,10 @@ export function traverseAST(
   return func(ast, options);
 }
 
-export function generateCode(node: Node) {
+export function generateCode(
+  node: Node,
+  shouldPrintComment?: GeneratorOptions['shouldPrintComment']
+) {
   if (!node) return '';
   try {
     // 剥离 TypeScript 类型标注（typeAnnotation / returnType / typeParameters）
@@ -44,6 +47,7 @@ export function generateCode(node: Node) {
 
     const generated = func(node, {
       comments: false,
+      shouldPrintComment,
       concise: true,
       retainLines: false,
       jsescOption: {
@@ -166,11 +170,15 @@ export function isNodeSchema(
   return !!node && !isJSExpression(node) && typeof node !== 'string';
 }
 
+function shouldPreserveScriptComment(comment: string) {
+  return /DataSource:|@license|@preserve/.test(comment);
+}
+
 export function transformScript(script: string, visitor: Visitor) {
   try {
     const ast = parseScript(script);
     traverseAST(ast, visitor);
-    const code = generateCode(ast);
+    const code = generateCode(ast, shouldPreserveScriptComment);
     return code || '';
   } catch (e) {
     return '';
@@ -228,7 +236,7 @@ export function stripTypeScript(script: string): string {
       }
     } as TraverseOptions);
 
-    return generateCode(ast as any) || '';
+    return generateCode(ast, shouldPreserveScriptComment) || '';
   } catch {
     return script;
   }

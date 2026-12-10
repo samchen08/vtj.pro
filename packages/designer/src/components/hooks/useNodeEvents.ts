@@ -1,12 +1,8 @@
-import { type ComputedRef, computed, ref, watch } from 'vue';
-import {
-  isBlock,
-  type MaterialDescription,
-  type NodeEvents,
-  type NodeEvent
-} from '@vtj/core';
+import { type ComputedRef, computed } from 'vue';
+import { isBlock, type NodeEvents, type NodeEvent } from '@vtj/core';
 import { type DesignHelper, useEngine } from '../../framework';
 import { MOUSE_EVENT_LIST, KEYBOARD_EVENT_LIST } from '../../constants';
+import { useBlockMaterial } from './useBlockMaterial';
 
 export function useNodeEvents(
   selected: ComputedRef<DesignHelper | null | undefined>
@@ -18,22 +14,7 @@ export function useNodeEvents(
     return !model || isBlock(model) ? null : model;
   });
 
-  const blockMaterial = ref<MaterialDescription>();
-
-  watch(
-    node,
-    async (v) => {
-      if (v?.from) {
-        blockMaterial.value =
-          (await engine.assets.getBlockMaterial(v.from)) || undefined;
-      } else {
-        blockMaterial.value = undefined;
-      }
-    },
-    {
-      immediate: true
-    }
-  );
+  const blockMaterial = useBlockMaterial(node, engine.assets);
 
   const mouseEventList = computed(() => {
     if (isBlock(node.value)) return [];

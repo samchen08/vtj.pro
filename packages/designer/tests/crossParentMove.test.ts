@@ -1,100 +1,119 @@
-import { describe, expect, it } from 'vitest';
-import {
-  createApp,
-  defineComponent,
-  h,
-  nextTick,
-  reactive,
-  Suspense
-} from 'vue';
-import { BlockModel, type BlockSchema, type NodeSchema } from '@vtj/core';
-import { ContextMode, createRenderer } from '@vtj/renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Vue from 'vue';
+import { BlockModel, NodeModel } from '@vtj/core';
+import { Access, ContextMode, MemoryService, Provider } from '@vtj/renderer';
+import type { Designer } from '../src/framework/designer';
+import { Renderer } from '../src/framework/renderer';
+import { Report } from '../src/framework/report';
 
-/**
- * 旧实现（Renderer.updateChild）的算法：按 id 定向替换子树。
- * 仅用于对照，验证跨父级移动时它会漏掉旧父节点。
- */
-function patchSubtree(node: NodeSchema, parent: any): boolean {
-  const children = parent.children || parent.nodes || [];
-  for (let i = 0; i < children.length; i++) {
-    if (children[i].id === node.id) {
-      children.splice(i, 1, node);
-      return true;
-    }
-    if (patchSubtree(node, children[i])) return true;
-  }
-  return false;
-}
+const cleanups: (() => void)[] = [];
+afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
-function countInDsl(dsl: any, id: string): number {
-  let count = 0;
-  const walk = (nodes: any[] = []) => {
-    for (const n of nodes) {
-      if (n.id === id) count++;
-      if (Array.isArray(n.children)) walk(n.children);
-    }
-  };
-  walk(dsl.nodes);
-  return count;
-}
-
-function createBlock() {
-  return new BlockModel({
+async function renderPage() {
+  const block = new BlockModel({
     id: 'page-move',
     name: 'MovePage',
     nodes: [
       {
         id: 'root-a',
         name: 'div',
-        children: [{ id: 'child-1', name: 'span', children: 'moved' }]
+        children: [{ id: 'child-1', name: 'span', children: '节点' }]
       },
       { id: 'root-b', name: 'div', children: [] }
     ]
-  } as any);
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const service = new MemoryService();
+  const provider = new Provider({ service, mode: ContextMode.Design });
+  const report = new Report(null, new Access({}), service, false);
+  const designer = {
+    engine: {
+      skeleton: {
+        getRegion: () => ({ regionRef: { isDesignerActive: () => true } })
+      }
+    },
+    selected: Vue.shallowRef(null)
+  } as unknown as Designer;
+  const renderer = new Renderer(
+    {
+      window,
+      Vue,
+      VueRouter: undefined,
+      library: {},
+      materials: {},
+      components: {},
+      apis: {},
+      container: host,
+      globals: {},
+      libraryLocaleMap: {},
+      locales: {}
+    },
+    service,
+    provider,
+    report,
+    null,
+    designer
+  );
+  cleanups.push(() => {
+    renderer.dispose();
+    block.dispose();
+    host.remove();
+  });
+  const [child] = block.nodes[0].children as NodeModel[];
+  const renderedChild = () => host.querySelector('[data-vtj="child-1"]');
+  renderer.render(block, {
+    id: block.id,
+    name: block.name,
+    title: '移动页面',
+    type: 'page'
+  });
+  await vi.waitFor(() => expect(renderedChild()).not.toBeNull());
+  return { block, renderer, host, child, renderedChild };
 }
 
-describe('跨父级移动节点', () => {
-  it('整体同步节点树后不会渲染出重复元素', async () => {
-    const block = createBlock();
-    const dsl = reactive(block.toDsl()) as BlockSchema;
-    const { renderer } = createRenderer({
-      dsl,
-      mode: ContextMode.Design
-    });
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const app = createApp(
-      defineComponent({
-        render: () => h(Suspense, null, { default: () => h(renderer) })
-      })
-    );
-    app.mount(host);
-    await nextTick();
-    await nextTick();
+describe('Renderer 画布同步', () => {
+  it('跨父级移动后只在目标容器渲染节点', async () => {
+    const { block, renderer, host, child, renderedChild } = await renderPage();
+    const app = renderer.app;
+    expect(renderedChild()?.parentElement?.dataset.vtj).toBe('root-a');
 
-    const rendered = () => host.querySelectorAll('[data-vtj="child-1"]').length;
-
-    expect(rendered()).toBe(1);
-
-    // 把 child-1 从 root-a 内部移动到 root-b 内部
-    const child = (block.nodes[0] as any).children[0];
     block.move(child, block.nodes[1], 'inner');
+    await Vue.nextTick();
 
-    // 旧实现只更新「新父节点」，旧父节点在响应式 DSL 里仍留着这个节点
-    patchSubtree((block.nodes[1] as any).toDsl(), dsl);
-    await nextTick();
-    expect(countInDsl(dsl, 'child-1')).toBe(2);
-    expect(rendered()).toBe(2);
+    expect(host.querySelectorAll('[data-vtj="child-1"]')).toHaveLength(1);
+    expect(renderedChild()?.parentElement?.dataset.vtj).toBe('root-b');
+    expect(renderer.app).toBe(app);
+  });
 
-    // 新实现：整体替换节点树
-    dsl.nodes = (block.toDsl().nodes || []) as NodeSchema[];
-    await nextTick();
+  it('节点属性变更就地同步，区块样式变更重建画布', async () => {
+    const { block, renderer, host, child, renderedChild } = await renderPage();
+    const app = renderer.app;
 
-    expect(countInDsl(dsl, 'child-1')).toBe(1);
-    expect(rendered()).toBe(1);
-    expect(host.querySelector('[data-vtj="root-a"]')?.children.length).toBe(0);
+    child.setProp('title', '更新提示');
+    await Vue.nextTick();
 
-    app.unmount();
-    host.remove();
+    expect(renderedChild()?.getAttribute('title')).toBe('更新提示');
+    expect(renderer.app).toBe(app);
+
+    block.setCss('.page { color: red; }');
+    await vi.waitFor(() => expect(renderedChild()).not.toBeNull());
+
+    expect(renderer.app).not.toBe(app);
+    expect(host.childElementCount).toBe(1);
+    expect(renderedChild()?.getAttribute('title')).toBe('更新提示');
+  });
+
+  it('忽略其它区块的变更', async () => {
+    const { renderer, renderedChild } = await renderPage();
+    const app = renderer.app;
+    const other = new BlockModel({ id: 'another-page', name: 'AnotherPage' });
+    cleanups.push(() => other.dispose());
+
+    other.addNode(new NodeModel({ id: 'unrelated', name: 'div' }));
+    await Vue.nextTick();
+
+    expect(renderer.app).toBe(app);
+    expect(renderedChild()?.textContent).toBe('节点');
   });
 });
