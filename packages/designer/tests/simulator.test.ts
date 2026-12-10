@@ -122,6 +122,9 @@ describe('Simulator 画布环境', () => {
     expect(frameWindow.__simulator__).toBe(simulator);
     expect(write).toHaveBeenCalledOnce();
     const [html] = write.mock.calls[0];
+    const version = html.match(
+      /__simulator__\.emitReady\([\s\S]*?,\s*(\d+)\s*\);/
+    )?.[1];
     for (const resource of [
       css,
       '/assets/widgets.js?',
@@ -143,6 +146,10 @@ describe('Simulator 画布环境', () => {
     expect(simulator.designer.value).not.toBe(previous);
     expect(write).toHaveBeenCalledTimes(2);
     expect(write.mock.calls[1][0]).toContain('/assets/theme.css?');
+    expect(version).toBeDefined();
+    await simulator.emitReady([], [], {}, {}, Number(version));
+    expect(simulator.isReady).toBe(false);
+    expect(simulator.renderer).toBeNull();
   });
 
   it('装配物料、组件、语言包和 API，完成后渲染当前页面', async () => {
@@ -224,5 +231,52 @@ describe('Simulator 画布环境', () => {
     await vi.waitFor(() =>
       expect(frameWindow.document.body.textContent).toContain('订单徽标')
     );
+  });
+
+  it('新画布就绪后，旧物料请求的结果不会覆盖它', async () => {
+    const { simulator, frameWindow, provider, assets } = createSimulator();
+    const nextFrame = document.createElement('iframe');
+    document.body.append(nextFrame);
+    cleanups.push(() => nextFrame.remove());
+    const nextWindow = nextFrame.contentWindow!;
+    let resolveMaterial!: (value: { default: Material }) => void;
+    const pending = new Promise<{ default: Material }>((resolve) => {
+      resolveMaterial = resolve;
+    });
+    provider.materials.OldMaterial = vi.fn(() => pending);
+    simulator.contentWindow = frameWindow;
+    const oldBoot = simulator.emitReady([], ['OldMaterial']);
+    expect(provider.materials.OldMaterial).toHaveBeenCalledOnce();
+
+    const latest: Material = {
+      name: 'CurrentMaterial',
+      library: 'CurrentMaterial',
+      label: '当前物料',
+      order: 1,
+      version: '1.0.0',
+      categories: [{ id: 'current', category: '当前' }],
+      components: [{ name: 'CurrentCard', categoryId: 'current' }]
+    };
+    Object.assign(nextWindow, { CurrentMaterial: latest });
+    simulator.contentWindow = nextWindow;
+    const ready = vi.fn();
+    simulator.ready(ready);
+    await simulator.emitReady([], ['CurrentMaterial']);
+    const renderer = simulator.renderer;
+    resolveMaterial({
+      default: {
+        ...latest,
+        name: 'OldMaterial',
+        components: [{ name: 'OldCard', categoryId: 'current' }]
+      }
+    });
+    await oldBoot;
+
+    expect(simulator.renderer === renderer).toBe(true);
+    expect(renderer?.env.window).toBe(nextWindow);
+    expect(simulator.isReady).toBe(true);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(assets.componentMap.has('CurrentCard')).toBe(true);
+    expect(assets.componentMap.has('OldCard')).toBe(false);
   });
 });

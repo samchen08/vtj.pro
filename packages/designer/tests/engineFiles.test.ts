@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import type {
   BlockSchema,
+  HistoryItem,
   PageFile,
   ProjectModel,
   ProjectModelEvent
 } from '@vtj/core';
 import { Access, MemoryService } from '@vtj/renderer';
 import { Engine } from '../src/framework/engine';
-import { alert } from '../src/utils';
+import { alert, message } from '../src/utils';
 
 vi.mock('../src/wrappers', () => ({ SkeletonWrapper: { render: () => null } }));
 vi.mock('../src/utils', async (importOriginal) => ({
@@ -121,6 +122,17 @@ function waitForFileSave(engine: Engine) {
   );
 }
 
+async function saveSnapshot(
+  service: MemoryService,
+  id: string,
+  dsl: BlockSchema
+) {
+  const snapshot = { id: 'snapshot', label: '历史版本', dsl };
+  await service.saveHistory({ id, type: 'file', items: [snapshot] });
+  await service.saveHistoryItem(id, snapshot);
+  return snapshot;
+}
+
 describe('Engine 文件管理', () => {
   it('打开页面后复用当前模型应用 DSL，并同步文件、历史和渲染缓存', async () => {
     const { engine, project, service, page, original } = await createEngine();
@@ -154,10 +166,11 @@ describe('Engine 文件管理', () => {
       ...original,
       nodes: [{ id: 'heading', name: 'h1', children: '历史标题' }]
     };
-    const snapshot = { id: 'snapshot', label: '历史版本', dsl: previous };
-    await service.saveHistory({ id: page.id, type: 'file', items: [snapshot] });
-    await service.saveHistoryItem(page.id, snapshot);
+    const snapshot = await saveSnapshot(service, page.id, previous);
     await activate(engine, project, page.id);
+    await expect(engine.provider.getDsl(page.id)).resolves.toMatchObject(
+      original
+    );
 
     engine.history.value?.load(snapshot.id);
 
@@ -165,7 +178,81 @@ describe('Engine 文件管理', () => {
       expect(service.getFile(page.id)).resolves.toMatchObject(previous)
     );
     expect(engine.current.value?.toDsl()).toMatchObject(previous);
+    await expect(engine.provider.getDsl(page.id)).resolves.toMatchObject(
+      previous
+    );
   });
+
+  it('切换到其他页面后忽略迟到的文件历史快照', async () => {
+    const { engine, project, service, page, original } = await createEngine();
+    const snapshot = await saveSnapshot(service, page.id, {
+      ...original,
+      nodes: []
+    });
+    const other: PageFile = {
+      id: 'reports',
+      type: 'page',
+      name: 'Reports',
+      title: '报表'
+    };
+    const otherDsl: BlockSchema = {
+      id: other.id,
+      name: other.name,
+      nodes: [{ name: 'h1', children: '报表' }]
+    };
+    project.pages.push(other);
+    await service.saveFile(otherDsl);
+    await activate(engine, project, page.id);
+
+    let resolveHistory!: (value: HistoryItem) => void;
+    const pending = new Promise<HistoryItem>((resolve) => {
+      resolveHistory = resolve;
+    });
+    const read = vi
+      .spyOn(service, 'getHistoryItem')
+      .mockReturnValueOnce(pending);
+    const save = vi.spyOn(service, 'saveFile');
+    engine.history.value!.load(snapshot.id);
+    expect(read).toHaveBeenCalledWith(page.id, snapshot.id, expect.anything());
+
+    await activate(engine, project, other.id);
+    resolveHistory(snapshot);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(project.currentFile?.id).toBe(other.id);
+    expect(engine.current.value?.toDsl()).toMatchObject(otherDsl);
+    expect(engine.history.value?.id).toBe(other.id);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(['false', 'reject'])(
+    '保存历史快照失败（%s）时保留当前页面并提示失败',
+    async (failure) => {
+      const { engine, project, service, page, original } = await createEngine();
+      const snapshot = await saveSnapshot(service, page.id, {
+        ...original,
+        nodes: []
+      });
+      await activate(engine, project, page.id);
+      const current = engine.current.value;
+      const save = vi.spyOn(service, 'saveFile');
+      if (failure === 'reject') {
+        save.mockRejectedValueOnce(new Error('写入失败'));
+      } else {
+        save.mockResolvedValueOnce(false);
+      }
+
+      engine.history.value!.load(snapshot.id);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(save).toHaveBeenCalledOnce();
+      expect(engine.current.value).toBe(current);
+      expect(engine.current.value?.toDsl()).toMatchObject(original);
+      await expect(service.getFile(page.id)).resolves.toMatchObject(original);
+      expect(message).toHaveBeenCalledWith('载入历史记录失败', 'warning');
+      expect(message).not.toHaveBeenCalledWith('已载入历史记录', 'success');
+    }
+  );
 
   it('页面改名后保存 DSL 并清理原路径再生成新文件', async () => {
     const { engine, project, service, page, removeRawPage, publishFile } =

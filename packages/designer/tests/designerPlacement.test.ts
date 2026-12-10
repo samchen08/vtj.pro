@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref, shallowRef } from 'vue';
 import {
   BlockModel,
+  NodeModel,
   ProjectModel,
   type MaterialDescription,
-  type NodeModel,
+  type MaterialSlot,
   type NodeSchema,
   type PlatformType
 } from '@vtj/core';
@@ -12,11 +13,26 @@ import type { Assets } from '../src/framework/assets';
 import { Designer, type VtjElement } from '../src/framework/designer';
 import type { Engine } from '../src/framework/engine';
 
-vi.mock('../src/components', () => ({ SlotsPicker: { render: () => null } }));
+interface SlotDialog {
+  onClose: () => void;
+  onSubmit: (slot: MaterialSlot) => void;
+}
+
+const showSlots = vi.hoisted(() => vi.fn<(dialog: SlotDialog) => void>());
+vi.mock('../src/components', () => ({
+  SlotsPicker: {
+    props: ['name', 'slots', 'onClose', 'onSubmit'],
+    setup(props: SlotDialog) {
+      showSlots(props);
+      return () => null;
+    }
+  }
+}));
 
 const cleanups: (() => void)[] = [];
 
 beforeEach(() => {
+  showSlots.mockClear();
   vi.useFakeTimers();
 });
 
@@ -371,6 +387,43 @@ describe('Designer 画布交互', () => {
     expect(designer.draggingNode).toBeNull();
     expect(designer.dragging).toBeNull();
   });
+
+  it.each(['取消', '切换文件后确认'])(
+    '等待插槽选择时%s，保留节点树和注册表',
+    async (action) => {
+      const { designer, block, current, assets } = createDesigner(
+        [{ name: 'Panel' }],
+        [{ name: 'Panel', slots: ['header', 'footer'] }]
+      );
+      const next = new BlockModel({ id: 'next', name: 'Next' });
+      cleanups.push(() => next.dispose());
+      const nodesBefore = Object.keys(NodeModel.nodes).sort();
+      const before = block.nodes.map((node) => node.toDsl());
+      designer.setDragging({
+        name: 'Badge',
+        snippet: { children: [{ name: 'span' }] }
+      });
+      const target = drawNode(designer, block.nodes[0]);
+      dispatch(target, 'dragover');
+      await vi.waitFor(() => expect(designer.dropping.value).not.toBeNull());
+      dispatch(target, 'drop');
+      await vi.waitFor(() => expect(showSlots).toHaveBeenCalledOnce());
+
+      const [dialog] = showSlots.mock.calls[0];
+      if (action === '取消') {
+        dialog.onClose();
+      } else {
+        current.value = next;
+        dialog.onSubmit({ name: 'footer' });
+      }
+      await vi.waitFor(() => expect(designer.dropping.value).toBeNull());
+
+      expect(block.nodes.map((node) => node.toDsl())).toEqual(before);
+      expect(next.nodes).toEqual([]);
+      expect(Object.keys(NodeModel.nodes).sort()).toEqual(nodesBefore);
+      expect(assets.clearCaches).not.toHaveBeenCalled();
+    }
+  );
 
   it('画布尺寸变化后更新选中边框和循环节点的轮廓', async () => {
     const { designer, block, refs } = createDesigner([{ name: 'div' }]);

@@ -3,6 +3,7 @@ import {
   computed,
   createApp,
   effectScope,
+  nextTick,
   ref,
   shallowRef,
   type Ref
@@ -190,6 +191,52 @@ describe('节点属性和事件面板', () => {
       'value',
       'checked',
       'label'
+    ]);
+  });
+
+  it('旧区块物料晚到时，属性和事件仍对应当前节点', async () => {
+    const first = { type: 'Schema', id: 'first-block' } as const;
+    const second = { type: 'Schema', id: 'second-block' } as const;
+    const { block, getBlockMaterial, props, events, select } = createInspector([
+      { name: 'First', from: first },
+      { name: 'Second', from: second }
+    ]);
+    let resolveFirst!: (value: MaterialDescription) => void;
+    const pending = new Promise<MaterialDescription>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const currentMaterial = {
+      name: 'Second',
+      props: [{ name: 'value' }],
+      events: ['change']
+    };
+    getBlockMaterial.mockImplementation((from) =>
+      from &&
+      typeof from === 'object' &&
+      from.type === 'Schema' &&
+      from.id === first.id
+        ? pending
+        : Promise.resolve(currentMaterial)
+    );
+
+    select(block.nodes[0]);
+    await nextTick();
+    expect(getBlockMaterial).toHaveBeenCalledWith(first);
+    select(block.nodes[1]);
+    await vi.waitFor(() =>
+      expect(props.componentProps.value).toMatchObject([{ name: 'value' }])
+    );
+    resolveFirst({
+      name: 'First',
+      props: [{ name: 'title' }],
+      events: ['submit']
+    });
+    await pending;
+    await nextTick();
+
+    expect(props.componentProps.value).toMatchObject([{ name: 'value' }]);
+    expect(events.componentEventList.value.map(({ name }) => name)).toEqual([
+      'change'
     ]);
   });
 });
