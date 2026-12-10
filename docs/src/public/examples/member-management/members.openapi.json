@@ -1,0 +1,250 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "成员管理演示接口",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:9530"
+    }
+  ],
+  "security": [
+    {
+      "memberToken": []
+    }
+  ],
+  "paths": {
+    "/members-demo/session": {
+      "post": {
+        "summary": "演示登录",
+        "tags": [
+          "会话"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "account",
+                  "password"
+                ],
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "enum": [
+                      "editor",
+                      "reader"
+                    ]
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "account": "editor",
+                "password": "vtj-demo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "演示会话"
+          },
+          "401": {
+            "description": "登录失败"
+          }
+        }
+      }
+    },
+    "/members-demo/members": {
+      "get": {
+        "summary": "查询成员",
+        "tags": [
+          "成员"
+        ],
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 3
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "分页结果"
+          },
+          "401": {
+            "description": "需要演示会话"
+          }
+        }
+      },
+      "post": {
+        "summary": "新建成员",
+        "tags": [
+          "成员"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "department",
+                  "email"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "department": {
+                    "type": "string",
+                    "enum": [
+                      "设计",
+                      "研发",
+                      "运营"
+                    ]
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功"
+          },
+          "403": {
+            "description": "需要编辑员"
+          },
+          "409": {
+            "description": "邮箱已存在"
+          }
+        }
+      }
+    },
+    "/members-demo/members/{id}": {
+      "get": {
+        "summary": "查询成员详情",
+        "tags": [
+          "成员"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MemberId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成员详情"
+          },
+          "404": {
+            "description": "成员不存在"
+          }
+        }
+      },
+      "patch": {
+        "summary": "编辑成员",
+        "tags": [
+          "成员"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MemberId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "department",
+                  "email"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "department": {
+                    "type": "string",
+                    "enum": [
+                      "设计",
+                      "研发",
+                      "运营"
+                    ]
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "编辑成功"
+          },
+          "403": {
+            "description": "需要编辑员"
+          },
+          "409": {
+            "description": "邮箱已存在"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "memberToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "parameters": {
+      "MemberId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

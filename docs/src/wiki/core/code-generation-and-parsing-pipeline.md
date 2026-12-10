@@ -1,165 +1,90 @@
-# 代码生成与解析管道
+<script setup>
+import { withBase } from 'vitepress';
+</script>
 
-本文档详细介绍了 VTJ 平台在 Vue 单文件组件(SFC)与领域特定语言(DSL)之间的双向转换系统。该系统通过 `@vtj/parser` 和 `@vtj/coder` 包实现代码开发与可视化低代码设计之间的无缝集成。关于管道编排的引擎架构，请参考引擎、提供者与服务层文档；关于数据模型实现，请查阅项目模型和块模型文档。
+# 解析与出码：沿一个计数器完成往返
 
-## 架构概述
+同一个 VTJ 区块可以由画布搭建，也可以从 Vue SFC 导入。保存后，区块 DSL 可以在设计器预览和 Runtime 中直接运行，也可以生成 Vue 文件进入应用构建。下面用一个小计数器跟踪同一项交互在各阶段的表示。
 
-代码生成与解析管道构成了 VTJ AI 增强开发工作流的核心支柱，支持人类可读的 Vue 代码与机器可处理的 DSL 表示之间的高效转换。
+<figure class="wiki-diagram">
+  <div tabindex="0" aria-label="Vue 与 DSL 往返流程">
+    <img src="../diagrams/vue-dsl-roundtrip.svg" alt="手写或生成的 Vue SFC 经 parser 转成区块 DSL；设计器编辑 DSL，renderer 在运行时渲染 DSL，coder 将 DSL 生成 Vue SFC">
+  </div>
+  <figcaption>横向滑动查看完整图解</figcaption>
+</figure>
 
-![](../svg/5/1.png)
+| 环节           | 当前检查对象                                     | 专题                                          |
+| -------------- | ------------------------------------------------ | --------------------------------------------- |
+| 画布编辑       | 节点、插槽、绑定和文件历史。                     | [设计器](../package/designer-and-renderer.md) |
+| 直接预览或嵌入 | 从 DSL 创建的 Vue 组件、实例状态和事件。         | [渲染器](./rendering-modes.md)                |
+| 导入 SFC       | 模板、脚本、样式，以及转换得到的 `BlockSchema`。 | [解析器](./vue-parser.md)                     |
+| 生成与发布     | Vue 模板、脚本、依赖导入和实际文件路径。         | [代码生成器](./vue-code-generator.md)         |
 
-## 解析管道：Vue SFC 到 DSL
+## 1. 准备示例 {#counter-lab}
 
-解析管道通过多阶段处理将 Vue 单文件组件转换为 VTJ 的内部 DSL 表示。
+<a :href="withBase('/examples/pipeline/CounterPanel.vue')" download>下载 CounterPanel.vue</a>。它只用 Vue 自带的 `ref`、`computed` 和原生 HTML。初始显示“尚未计数”，点击时显示“点击次数：1”，输入框修改标题后计数保留。
 
-### 解析器入口点
-
-主解析函数 `parseVue` 编排整个转换流程：
-
-![](../svg/5/2.png)
-
-`ParseVueOptions` 接口定义了必要的输入参数，包括目标项目上下文、块标识符和源代码。
-
-### 模板解析
-
-模板解析使用 Vue 编译器基础设施将模板语法转换为 `NodeSchema` 结构：
-
-![](../svg/5/3.png)
-
-**关键处理函数：**
-
-- 处理元素节点（ElementNode）
-- 解析文本节点（TextNode）
-- 转换条件语句（v-if/v-else）
-- 处理循环指令（v-for）
-- 解析插槽（SlotNode）
-
-### 脚本解析
-
-脚本解析提取 Vue 组件逻辑并转换为 BlockState 表示：
-
-![](../svg/5/4.png)
-
-脚本解析器处理 Vue Options API 和 Composition API：
-
-1. 提取组件属性（props）
-2. 解析数据（data）和状态（state）
-3. 转换计算属性（computed）
-4. 处理生命周期钩子（lifecycle hooks）
-5. 提取方法（methods）和监听器（watchers）
-
-## 代码生成管道：DSL 到 Vue SFC
-
-代码生成管道将内部 DSL 转换回可部署的 Vue 单文件组件，针对不同目标平台优化。
-
-### 生成流程
-
-![](../svg/5/5.png)
-
-平台适配器确保生成的代码针对特定部署目标优化：
-
-1. **Web 平台**：标准 Vue 3 组件
-2. **UniApp 平台**：跨平台小程序组件
-3. **H5 平台**：移动端优化组件
-
-### 模板代码生成
-
-模板生成将 `NodeSchema` 结构转换回 Vue 模板语法：
-
-| 节点类型        | 生成输出              | 特殊处理                 |
-| --------------- | --------------------- | ------------------------ |
-| ElementNode     | HTML 元素             | 标签名格式、属性绑定     |
-| TextNode        | 文本内容              | 表达式插值处理           |
-| ConditionalNode | v-if/v-else-if/v-else | 分支逻辑优化             |
-| LoopNode        | v-for 指令            | 迭代器语法生成           |
-| SlotNode        | slot 元素             | 命名插槽、作用域插槽处理 |
-
-生成器处理平台特定的标签名称，并确保动态内容的正确转义。
-
-### 脚本代码生成
-
-脚本生成从 `BlockState` 表示重建 Vue 组件逻辑：
-
-![](../svg/5/6.png)
-
-**生成过程：**
-
-1. 生成组件选项结构
-2. 处理 TypeScript 类型注解
-3. 自动管理依赖项导入
-4. 优化 Composition API 逻辑
-5. 确保响应式数据一致性
-
-## 核心组件与数据结构
-
-### 解析器组件
-
-| 组件          | 功能描述    | 核心能力                    |
-| ------------- | ----------- | --------------------------- |
-| parseVue      | 主解析入口  | 编排 SFC → DSL 转换流程     |
-| parseTemplate | 模板处理器  | Vue 模板 → NodeSchema 转换  |
-| parseScripts  | 脚本分析器  | 组件逻辑 → BlockState 转换  |
-| parseStyle    | 样式处理器  | CSS → CSSRule 转换          |
-| htmlToNodes   | HTML 解析器 | 原生 HTML → NodeSchema 转换 |
-
-### 编码器组件
-
-代码生成系统使用平台适配器确保跨平台兼容性：
-
-![](../svg/5/7.png)
-
-**适配器功能：**
-
-1. 组件库 API 桥接
-2. 事件处理机制适配
-3. 样式作用域处理
-4. 构建工具配置生成
-
-### 数据结构转换
-
-管道执行关键数据结构转换：
-
-| 源格式      | 目标格式     | 转换过程                  |
-| ----------- | ------------ | ------------------------- |
-| 模板 AST    | NodeSchema[] | AST 解析 + 属性提取       |
-| Script AST  | BlockState   | Babel AST 分析 + 逻辑提取 |
-| Vue 样式    | CSSRules     | CSS 解析 + 作用域处理     |
-| BlockSchema | SFC 结构     | DSL → 代码生成            |
-
-每个转换过程保持语义一致性，同时适应目标表示的约束条件。
-
-## 平台支持与扩展能力
-
-### 多平台代码生成
-
-系统支持生成平台优化的代码：
-
-**平台适配：**
-
-- **Web 平台**：使用 Element Plus/Ant Design Vue 的标准 Vue 3 组件
-- **UniApp 平台**：支持小程序/移动端的跨平台组件
-- **H5 平台**：使用 Vant UI 的移动端优化组件
-
-**适配差异处理：**
-
-1. 组件库 API 差异
-2. 事件处理机制
-3. 样式解决方案
-4. 构建配置优化
-
-### HTML 导入支持
-
-系统通过 htmlToNodes 支持原生 HTML 内容导入：
-
-![](../svg/5/8.png)
-
-**导入流程：**
-
-1. 解析 HTML 结构
-2. 转换为 NodeSchema 表示
-3. 集成到可视化设计器
-4. 支持进一步编辑和组件化
-
-:::info 文档说明
-本文档由AI辅助生成，可能存在技术细节偏差，最新实现请参考原始文档：[https://deepwiki.com/ChenXiaohui99/vtj/2.3-code-generation-and-parsing-pipeline]()
+::: details 完整源码
+<<< ../../public/examples/pipeline/CounterPanel.vue
 :::
+
+## 2. 用同一个页面观察四个环节
+
+1. **解析。** 在练习项目新建低代码页面 `CounterPanel`，在**源码**视图粘贴示例并保存。切到 **DSL**，找到 `apiMode: 'composition'`、`refs.count`、输入节点的 `vModel` 和按钮的 `events.click`。
+2. **设计。** 在大纲中选择按钮，改显示文字并复查 DSL。观察按钮事件仍指向 `this.increment`。
+3. **渲染。** 在**预览**中点击按钮、改标题、刷新页面，观察计算结果和条件分支。要验证实例是否独立，可以用[运行时双实例练习](./rendering-modes.md)渲染同一份 DSL。
+4. **出码。** 打开**源码**确认新的按钮文字，再点**发布文件**。在 Web 应用路由重复输入与点击。此时应用加载的是生成的 Vue 文件。
+
+导入和发布是两次独立操作。在设计器里完成解析后，先用预览确认交互，再发布源码。发布后可以再导入生成文件，按相同的交互步骤核对。
+
+## 3. 用 Node 检查解析、出码与再次解析
+
+在已安装依赖且构建过工作区依赖的 VTJ 仓库根目录运行。示例使用工作区的 `@vtj/parser` 和 `@vtj/coder`，只写入本次创建的临时目录。
+
+```sh
+VTJ_PIPELINE_OUT=$(mktemp -d)
+export VTJ_PIPELINE_OUT
+pnpm --filter @vtj/parser exec node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { generator } from '@vtj/coder';
+import { parseVue } from '@vtj/parser';
+
+const project = { name: 'CounterDemo', platform: 'web', dependencies: [] };
+const file = { id: 'counter-panel', name: 'CounterPanel' };
+const input = '../../docs/src/public/examples/pipeline/CounterPanel.vue';
+const source = await readFile(input, 'utf8');
+const dsl = await parseVue({ ...file, source, project });
+const generated = await generator({
+  dsl,
+  project,
+  platform: project.platform,
+  dependencies: project.dependencies
+});
+const restored = await parseVue({ ...file, source: generated, project });
+
+for (const block of [dsl, restored]) {
+  const button = block.nodes[0].children.find((node) => node.name === 'button');
+  assert.equal(block.apiMode, 'composition');
+  assert.equal(block.refs.count.value, '0');
+  assert.equal(button.events.click.handler.value, 'this.increment');
+}
+
+const output = process.env.VTJ_PIPELINE_OUT;
+await writeFile(join(output, 'counter-panel.dsl.json'), JSON.stringify(dsl, null, 2));
+await writeFile(join(output, 'CounterPanel.generated.vue'), generated);
+console.log(output);
+JS
+```
+
+输出目录包含可独立渲染的 DSL 和重新生成的 Vue。对照下面的访问方式，可以看出运行时上下文和 Vue 模板变量如何互相转换。
+
+| 同一交互               | 区块 DSL                                               | 生成后 Vue                                   |
+| ---------------------- | ------------------------------------------------------ | -------------------------------------------- |
+| 初始计数               | `refs.count` 保存初值 `0`                              | `const count = ref(0)`                       |
+| 标题双向绑定           | 输入节点的 `vModel` 指向 `this.label.value`            | `v-model="label"`                            |
+| 点击加一               | 按钮指向 `this.increment`，方法增加 `this.count.value` | `@click="increment"`，方法增加 `count.value` |
+| 首次显示和点击后的结果 | `vIf`、`vElse` 与表达式 `this.summary.value`           | `v-if`、`v-else` 与模板插值 `{{ summary }}`  |
+
+迁移业务组件时，在这个检查基础上补齐 props、emits、插槽、第三方依赖及实际交互。出现差异时，根据问题最先出现的阶段选择对应专题。

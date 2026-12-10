@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.14](https://github.com/samchen08/vtj.pro/compare/@vtj/docs@0.20.13...@vtj/docs@0.20.14) (2026-12-10)
+
+
+### Bug Fixes
+
+* **docs:** 优化文档内容与配置修正 ([e42e80a](https://github.com/samchen08/vtj.pro/commit/e42e80a1b4726cc9184940fbc9329dc02a712fd1))
+* **ProductCard:** 更新标准过期时间至2026年12月30日 ([9d932ca](https://github.com/samchen08/vtj.pro/commit/9d932ca7863e02d657ad14eb244dd65d2b6d0b42))
+
+
+### Features
+
+* **designer:** 添加设计器操作手册及多端成员管理示例 ([8bdced6](https://github.com/samchen08/vtj.pro/commit/8bdced64b293afea72db505094a4aedc88b98558))
+* **docs:** 增加成员编辑父页示例及远程文件服务独立预览 ([d6c1dfb](https://github.com/samchen08/vtj.pro/commit/d6c1dfb463c05604bcd6072864c2723128965319))
+* **member-admin:** 新增成员后台管理及相关示例和文档 ([6b11cb8](https://github.com/samchen08/vtj.pro/commit/6b11cb82c0a66e59518a8c922f171f3461859078))
+* **member:** 完成成员管理页面的初步开发 ([7414614](https://github.com/samchen08/vtj.pro/commit/741461433257f4736ba98eccbb99ec2a873cd250))
+
+
+
+
+
 ## [0.20.13](https://github.com/samchen08/vtj.pro/compare/@vtj/docs@0.20.12...@vtj/docs@0.20.13) (2026-11-08)
 
 **Note:** Version bump only for package @vtj/docs

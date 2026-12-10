@@ -29,12 +29,11 @@
 
 ## 二、AI 代码编写核心规范（coder.md 摘要）
 
-### 2.1 强制规范
+### 2.1 AI 生成 Composition 组件的约定
 
-- **必须使用 `<script setup>`**，禁止使用 Options API（`export default {...}`）
+- 本速查的生成示例统一使用 `<script setup>`。VTJ 同时支持 Options 区块，迁移已有区块时保留其 `apiMode` 并验证往返。
 - **主状态必须命名为 `__state`**，使用 `reactive()` 声明
-- **Props 接收变量必须命名为 `__props`**：`const __props = defineProps(...)`
-- **Emits 接收变量必须命名为 `__emit`**：`const __emit = defineEmits(...)`
+- `__props`、`__emit` 用于 VTJ 生成模板。使用原生 Vue 编译链时要避免与宏展开的内部变量冲突，手写 SFC 可用 `props`、`emit`。VTJ DevTools 包含编译前的兼容处理。
 - **避免在 `<script setup>` 顶层使用 `await`**（会触发 parser 包装为 async 函数）
 - **禁止声明系统保留变量**（`__instance`、`__provider` 等双下划线保留变量）
 - **禁止编写游离顶层语句**，初始化逻辑放在 `onMounted` 中或声明时赋初值
@@ -88,11 +87,10 @@ const getUserList = async () => {
 };
 
 // Mock 数据源（通过 __provider.createMock 创建）
-const getMockData = async () => {
-  return __provider.createMock((params) => ({
-    'list|10': [{ id: '@guid', name: '@cname', 'age|18-60': 1 }]
-  })).then((res) => res);
-};
+const getMockData = __provider.createMock(() => ({
+  'list|10': [{ id: '@guid', name: '@cname', 'age|18-60': 1 }]
+}));
+// 在已加载 Mock.js 的宿主中执行 await getMockData() 获取结果。
 ```
 
 ---

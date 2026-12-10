@@ -1,18 +1,14 @@
 # XImportButton 导入按钮
 
-支持 `el-button` 的  [属性](https://element.eleme.cn/#/zh-CN/component/button)
-
+支持 Element Plus 的 [Button 属性](https://element-plus.org/zh-CN/component/button.html#button-attributes)。
 
 ## 示例
 
-
 ### 基础用法
-
 
 :::preview
 demo-preview=../examples/ui/importButton/base.vue
 :::
-
 
 ## API
 
@@ -24,10 +20,6 @@ demo-preview=../examples/ui/importButton/base.vue
 | multiple | 允许上传多个文件   | boolean            | -      |
 | accept   | 接受上传的文件类型 | string             | -      |
 | parser   | 文件解析器         | string \| function | -      |
-
-
-
-
 
 ### parser 类型配置
 

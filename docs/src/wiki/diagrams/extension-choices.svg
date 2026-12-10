@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="336" viewBox="0 0 960 336" role="img" aria-labelledby="title desc">
+  <title id="title">选哪一种扩展入口</title>
+  <desc id="desc">区块插件交付 Vue 组件和资源，物料交付可视化配置说明，设计器扩展改造设计器宿主。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#667A9A"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .title { font-size: 25px; font-weight: 700; fill: #13263F; }
+      .subtitle { font-size: 16px; fill: #445B77; }
+      .node { font-size: 18px; font-weight: 660; }
+      .detail { font-size: 15px; fill: #344964; }
+      .label { font-size: 14px; fill: #415976; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="334" rx="18" fill="#FBFDFF" stroke="#D4DFED"/>
+  <text x="32" y="43" class="title">选哪一种扩展入口</text>
+  <text x="32" y="71" class="subtitle">先确定要交付的能力，再选择独立模板和验证位置。</text>
+  <g>
+    <rect x="32" y="116" width="273" height="104" rx="12" fill="#EDF5FF" stroke="#5486CE"/>
+    <text x="49" y="145" class="node" fill="#1A4A89">区块插件 · plugin</text>
+    <text x="49" y="169" class="detail">打包可运行的 Vue 区块</text>
+    <text x="49" y="190" class="detail">在宿主中加载并验证交互</text>
+  </g>
+  <g>
+    <rect x="343" y="116" width="273" height="104" rx="12" fill="#E9F8F3" stroke="#48A186"/>
+    <text x="360" y="145" class="node" fill="#155F4D">组件物料 · material</text>
+    <text x="360" y="169" class="detail">描述属性、事件、插槽</text>
+    <text x="360" y="190" class="detail">在画布核对设置器和预览</text>
+  </g>
+  <g>
+    <rect x="654" y="116" width="273" height="104" rx="12" fill="#FFF6E2" stroke="#C6903E"/>
+    <text x="671" y="145" class="node" fill="#744A19">设计器扩展 · extension</text>
+    <text x="671" y="169" class="detail">改造编辑器部件和服务</text>
+    <text x="671" y="190" class="detail">在设计器确认扩展装配</text>
+  </g>
+  <g>
+    <rect x="32" y="245" width="895" height="63" rx="12" fill="#F2F5FA" stroke="#8696B2"/>
+    <text x="49" y="274" class="node" fill="#324660">同一个组件可以有运行实现和物料描述，设计器扩展则作用于编辑器本身。</text>
+
+  </g>
+</svg>

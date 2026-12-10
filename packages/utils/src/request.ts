@@ -157,6 +157,7 @@ export interface IRequestConfig<D = any> extends AxiosRequestConfig<D> {
 export interface IRequestRecord {
   settings: IRequestSettings;
   config: AxiosRequestConfig;
+  query?: IRequestConfig['query'];
   source: CancelTokenSource;
 }
 
@@ -405,7 +406,7 @@ export class Request {
     ]);
     const id = uuid(false);
     const source = axios.CancelToken.source();
-    this.records[id] = { settings, config, source };
+    this.records[id] = { settings, config, query, source };
     const _url = this.createUrl(config) || '';
     const _headers = this.createHeaders(id, settings, config);
     const { url, headers } = this.createProxy(settings, _url, _headers);
@@ -493,6 +494,7 @@ export class Request {
           return this.send(
             {
               ...requestCache.config,
+              query: requestCache.query,
               settings: requestCache.settings
             },
             true

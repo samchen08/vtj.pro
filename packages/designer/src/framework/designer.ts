@@ -313,39 +313,44 @@ export class Designer {
     const { engine, dragging, dropping, draggingNode } = this;
     const current = engine.current.value;
     const helper = this.getHelper(e);
-    if (!current || !dragging || !dropping.value || !helper) return;
+    const drop = dropping.value;
+    if (!current || !dragging || !drop || !helper) return;
     const to = helper.model;
-    const type = dropping.value.type;
-    if (!(await this.allowDrop(to, type))) return;
-    let node;
-    if (draggingNode) {
-      node = draggingNode;
-    } else {
-      const dsl = this.createNodeDsl(dragging);
-      node = new NodeModel(dsl);
+    const type = drop.type;
+    const isCurrentDrop = () =>
+      !!this.document &&
+      engine.current.value === current &&
+      !current.disposed &&
+      !to.disposed &&
+      !draggingNode?.disposed;
+    const clearDrop = () => {
+      if (dropping.value === drop) dropping.value = null;
+    };
+    if (!(await this.allowDrop(to, type)) || !isCurrentDrop()) {
+      clearDrop();
+      return;
     }
-    if (isBlock(to)) {
-      if (draggingNode) {
-        delete node.slot;
-        current.move(node, undefined, 'inner');
-      } else {
-        current.addNode(node, undefined, type);
-      }
-    } else {
-      const slot = await this.getDropSlot(type === 'inner' ? to : to.parent);
-      // null 是用户没选任何插槽
-      if (slot === null) {
-        this.dropping.value = null;
-        return;
-      }
+    const target = isBlock(to) ? undefined : to;
+    const slot = target
+      ? await this.getDropSlot(type === 'inner' ? target : target.parent)
+      : undefined;
+    if (slot === null || !isCurrentDrop()) {
+      clearDrop();
+      return;
+    }
+    const node = draggingNode || new NodeModel(this.createNodeDsl(dragging));
+    if (target) {
       node.slot = slot;
-      if (draggingNode) {
-        current.move(node, to, type);
-      } else {
-        current.addNode(node, to, type);
-      }
+    } else if (draggingNode) {
+      delete node.slot;
     }
-    this.dropping.value = null;
+
+    if (draggingNode) {
+      current.move(node, target, target ? type : 'inner');
+    } else {
+      current.addNode(node, target, type);
+    }
+    clearDrop();
     engine.assets.clearCaches();
     await this.applyDropChange(node);
   }

@@ -193,4 +193,4 @@ Mock.js 的语法规范包括两部分：
 | Helper        | apitalize, upper, lower, pick, shuffle                                                |
 | Miscellaneous | guid, id                                                                              |
 
-用法参考 ：[http://mockjs.com/examples.html](http://mockjs.com/examples.html)
+更多示例见 [Mock.js 官方入门](https://github.com/nuysoft/Mock/wiki/Getting-Started)。

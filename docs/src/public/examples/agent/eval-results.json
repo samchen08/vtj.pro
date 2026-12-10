@@ -1,0 +1,43 @@
+[
+  {
+    "caseId": "modify-page-01",
+    "model": "fixture",
+    "finalStatus": "completed",
+    "plan": {
+      "intent": "为当前页面添加筛选项",
+      "safety": "write",
+      "steps": [
+        { "id": "active", "type": "tool_call", "description": "确认目标页" },
+        {
+          "id": "read",
+          "type": "tool_call",
+          "description": "读取当前源码",
+          "dependsOn": ["active"]
+        },
+        {
+          "id": "edit",
+          "type": "vue_code",
+          "description": "添加两个筛选项",
+          "dependsOn": ["read"]
+        },
+        {
+          "id": "verify",
+          "type": "tool_call",
+          "description": "验证预览",
+          "dependsOn": ["edit"]
+        }
+      ]
+    },
+    "steps": [
+      { "action": "active" },
+      { "action": "getCurrentFileContent" },
+      { "action": "refresh" }
+    ],
+    "verificationPassed": true,
+    "assertions": { "unrelated_unchanged": true },
+    "totalTokens": 1200,
+    "totalDuration": 3800,
+    "retries": 0,
+    "planRevisions": 0
+  }
+]

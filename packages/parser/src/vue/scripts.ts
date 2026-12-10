@@ -6,7 +6,8 @@ import type {
   ObjectMethod,
   ArrayExpression,
   CallExpression,
-  Identifier
+  Identifier,
+  Comment
 } from '@babel/types';
 import { uid } from '@vtj/base';
 import { parseScript as toAST, traverseAST, generateCode } from '../shared';
@@ -329,8 +330,10 @@ function getDataSources(expression: ObjectExpression, project: ProjectSchema) {
   for (const item of expression.properties) {
     const method = getFunction(item as ObjectMethod);
     const bodyNode = (item as any).body.body?.[0];
-    const comment = (bodyNode?.leadingComments?.[0].value || '').trim();
-    const dataSource = extractDataSource(comment);
+    const comments: Comment[] = bodyNode?.leadingComments || [];
+    const dataSource = comments
+      .map(({ value }) => extractDataSource(value))
+      .find(Boolean);
 
     if (method && isDataSourceTemplate(method.exp.value)) {
       if (method.exp.value.includes('this.provider.apis')) {

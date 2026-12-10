@@ -649,22 +649,32 @@ export class Engine extends Base {
     if (this.checkLocked()) return;
     const history = e.model;
     const data = e.data as HistoryItem;
-    const projectDsl = this.project.value?.toDsl();
+    const project = this.project.value;
+    const current = this.current.value;
+    const projectDsl = project?.toDsl();
+    const isCurrentFile = () =>
+      this.project.value === project &&
+      this.current.value === current &&
+      current?.id === history.id &&
+      project?.currentFile?.id === history.id;
     try {
       const item = await this.service.getHistoryItem(
         history.id,
         data.id,
         projectDsl
       );
-      if (!item?.dsl) return;
+      if (!item?.dsl || this.project.value !== project) return;
       if (history.type === 'project') {
         await this.loadProjectHistory(item.dsl as ProjectSchema);
         triggerRef(this.projectHistory);
       } else {
+        if (!isCurrentFile()) return;
         const dsl = item.dsl as BlockSchema;
-        const block = new BlockModel(dsl);
-        await this.updateCurrent(block);
-        await this.service.saveFile(dsl, projectDsl);
+        const saved = await this.service.saveFile(dsl, projectDsl);
+        if (!saved) throw new Error('Save file history fail');
+        this.provider.clearDslCache(history.id);
+        if (!isCurrentFile()) return;
+        await this.updateCurrent(new BlockModel(dsl));
         triggerRef(this.history);
       }
       message('已载入历史记录', 'success');
