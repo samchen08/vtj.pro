@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.14](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.13...@vtj/designer@0.20.14) (2026-12-10)
+
+
+### Features
+
+* **designer:** 重构钩子和历史记录逻辑，增强物料和剪贴板处理 ([3df1481](https://gitee.com/newgateway/vtj/commits/3df1481df42bd738a16b8453e6913cd7d366f476))
+
+
+
+
+
 ## [0.20.13](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.12...@vtj/designer@0.20.13) (2026-11-08)
 
 

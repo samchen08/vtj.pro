@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.14](https://github.com/samchen08/vtj.pro/compare/vtj-project-app@0.20.13...vtj-project-app@0.20.14) (2026-12-10)
+
+
+### Features
+
+* **member:** 完成成员管理页面的初步开发 ([7414614](https://github.com/samchen08/vtj.pro/commit/741461433257f4736ba98eccbb99ec2a873cd250))
+
+
+
+
+
 ## [0.20.13](https://github.com/samchen08/vtj.pro/compare/vtj-project-app@0.20.12...vtj-project-app@0.20.13) (2026-11-08)
 
 **Note:** Version bump only for package vtj-project-app
