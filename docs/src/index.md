@@ -17,6 +17,9 @@ hero:
     - theme: alt
       text: 💡 使用指引
       link: /guide/
+    - theme: alt
+      text: 🎮︎ 回声矿带
+      link: https://eb.vtj.pro
 
 features:
   - icon: ⚙️
