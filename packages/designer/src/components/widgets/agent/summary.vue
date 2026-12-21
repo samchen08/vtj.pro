@@ -4,7 +4,9 @@
       <span class="assistant-avatar">AI</span>
       <strong>任务总结</strong>
       <span v-if="error" class="summary-error">生成失败</span>
-      <span v-else class="summary-success">完成</span>
+      <span v-else-if="verification" class="summary-status">{{
+        verification
+      }}</span>
     </div>
     <div class="assistant-content">
       <div v-if="error" class="error-block">
@@ -44,6 +46,7 @@
 
   const props = defineProps<{
     text: string;
+    verification?: string;
     reasoning: string;
     error: string;
     code: boolean;
@@ -90,10 +93,10 @@
     font-weight: 600;
   }
 
-  .summary-success,
+  .summary-status,
   .summary-error {
     margin-left: auto;
-    color: var(--el-color-success);
+    color: var(--el-text-color-secondary);
     font-size: 11px;
   }
 

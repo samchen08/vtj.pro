@@ -8,7 +8,8 @@ import type {
 } from '@vtj/core';
 import { delay } from '@vtj/utils';
 import { APP_LIFE_CYCLE } from '@vtj/uni';
-import type { ToolConfig } from '../../framework';
+import type { ToolConfig, ToolContext } from '../../framework';
+import { getPreviewValidation } from './previewValidation';
 
 const getSkills: ToolConfig = {
   name: 'getSkills',
@@ -577,37 +578,38 @@ const getCurrentFile: ToolConfig = {
     }
 };
 
-/**
- * 获取当前打开的文件内容
- */
+async function readFileSource({ project, service }: ToolContext, id?: string) {
+  if (!id || !project.getFile(id)) throw new Error('未找到项目文件');
+  const projectDsl = project.toDsl();
+  const dsl = await service.getFile(id, projectDsl);
+  if (!dsl || dsl.id !== id) throw new Error('无法读取目标文件');
+  const content = await service.genVueContent(projectDsl, {
+    ...dsl,
+    __VERSION__: 'version'
+  });
+  if (!content) throw new Error('无法查看文件内容，可能文件存在错误');
+  return content;
+}
+
+const getFileContent: ToolConfig = {
+  name: 'getFileContent',
+  description: '按项目文件 ID 只读获取页面或区块的最新源码，不切换当前文件',
+  parameters: [{ name: 'id', type: 'string', required: true }],
+  createHandler: (ctx) => (id: string) => readFileSource(ctx, id)
+};
+
 const getCurrentFileContent: ToolConfig = {
   name: 'getCurrentFileContent',
   description: '获取当前打开的文件(页面、区块)内容源码',
   parameters: [],
-  createHandler:
-    ({ engine, project, service }) =>
-    async () => {
-      const id = engine.current.value?.id;
-      if (id) {
-        const file = project.getFile(id);
-        if (!file) return null;
-        const projectDsl = project.toDsl();
-        const dsl = await service.getFile(file.id, projectDsl);
-        dsl.__VERSION__ = 'version';
-        const content = await service.genVueContent(projectDsl, dsl);
-        if (!content) {
-          throw new Error('无法查看文件内容，可能文件存在错误');
-        }
-        return content;
-      }
-      throw new Error('当前没有打开的文件');
-    }
+  createHandler: (ctx) => () =>
+    readFileSource(ctx, ctx.engine.current.value?.id)
 };
 
 const refresh: ToolConfig = {
   name: 'refresh',
   description:
-    '刷新当前页面或区块组件运行时，当需要检测代码是否存在运行时错误可调用',
+    '刷新当前文件。true 仅表示等待期间未捕获运行时错误，不验证内容、业务数据、布局或交互',
   parameters: [],
   createHandler:
     ({ engine, config }) =>
@@ -1897,6 +1899,8 @@ export const TOOL_CONFIGS: ToolConfig[] = [
   active,
   getCurrentFile,
   getCurrentFileContent,
+  getFileContent,
+  getPreviewValidation,
   refresh,
   setApi,
   getApis,

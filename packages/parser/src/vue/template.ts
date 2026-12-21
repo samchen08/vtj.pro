@@ -299,37 +299,19 @@ function getEvents(
 }
 
 function getDirectives(
-  node: IfNode | ForNode | IfBranchNode | ElementNode,
-  branches?: any[]
+  node: ForNode | IfBranchNode | ElementNode,
+  branches?: IfBranchNode[]
 ) {
   const directives: NodeDirective[] = [];
   const builtIns = ['if', 'for', 'model', 'show', 'bind', 'html'];
 
-  // v-if
-  if (
-    branches &&
-    ((node as any).type === NodeTypes.IF_BRANCH ||
-      (node as any).type === NodeTypes.IF)
-  ) {
-    branches.forEach((branch, index) => {
-      if (node === branch) {
-        const name =
-          index === 0 ? 'vIf' : branch.condition ? 'vElseIf' : 'vElse';
-        const value = branch.condition?.loc.source || '';
-        directives.push({
-          name: name,
-          value: name === 'vElse' ? true : getJSExpression(value)
-        } as any);
-
-        const childNode = (node as any).children?.[0];
-        // 跳过 FOR 子节点：v-for 是结构性包装节点，其指令由自身处理，
-        // 不应在此处重复收集，否则会与 createNodeSchema 中 FOR 节点再次生成 vFor 造成重复
-        if (childNode && childNode.type !== NodeTypes.FOR) {
-          const otherDirectives = getDirectives(childNode);
-          directives.push(...otherDirectives);
-        }
-      }
-    });
+  if (branches && node.type === NodeTypes.IF_BRANCH) {
+    const name =
+      node === branches[0] ? 'vIf' : node.condition ? 'vElseIf' : 'vElse';
+    directives.push({
+      name,
+      value: node.condition ? getJSExpression(node.condition.loc.source) : true
+    } as NodeDirective);
   }
 
   // v-for
@@ -482,8 +464,7 @@ function pickContext(el: NodeSchema, parent?: NodeSchema) {
 function createNodeSchema(
   node: ElementNode,
   parent?: NodeSchema,
-  scope?: IfNode | ForNode,
-  branches?: any[]
+  scope?: ForNode
 ) {
   const props = getProps(node.props);
   const dynamicName =
@@ -501,7 +482,7 @@ function createNodeSchema(
     from: dynamicFrom || getForm(node.tag),
     props,
     events: getEvents(node.props, __handlers),
-    directives: getDirectives(scope || node, branches)
+    directives: getDirectives(scope || node)
   };
 
   dsl.id = getNodeId(node);
@@ -515,16 +496,9 @@ function createNodeSchema(
   return el;
 }
 
-function transformBranches(branches: any[] = [], parent?: NodeSchema) {
-  return branches.map((n) => {
-    return transformNode(n, parent, branches) as NodeSchema;
-  });
-}
-
 function transformNode(
   node: TemplateChildNode,
-  parent?: NodeSchema,
-  branches?: any[]
+  parent?: NodeSchema
 ): NodeSchema | NodeSchema[] | JSExpression | string | undefined {
   // 处理元素节点
   if (node.type === NodeTypes.ELEMENT) {
@@ -533,25 +507,7 @@ function transformNode(
 
   // 处理 v-if 节点
   if (node.type === NodeTypes.IF) {
-    return transformTemplateIf(node);
-  }
-
-  if (branches && node.type === NodeTypes.IF_BRANCH) {
-    const el = node.children.find(
-      (n) => n.type === NodeTypes.ELEMENT || n.type === NodeTypes.FOR
-    );
-
-    if (el) {
-      if (el.type === NodeTypes.ELEMENT) {
-        return createNodeSchema(el, parent, node as any, branches);
-      } else if (el.type === NodeTypes.FOR) {
-        const directives = getDirectives(node);
-        const el = { name: 'div', directives };
-        return transformChildren(el, node.children || []);
-      }
-    }
-
-    return '';
+    return transformTemplateIf(node, parent);
   }
 
   // 处理 v-for 节点
@@ -723,30 +679,23 @@ function transformChildren(
   return el;
 }
 
-function transformTemplateIf(node: IfNode) {
-  const branches = node.branches || [];
-  const first = branches[0];
-  const children = first?.children || [];
+function transformTemplateIf(node: IfNode, parent?: NodeSchema) {
+  // 条件链可以混用普通元素和 template，各分支要独立判断是否需要容器。
+  return node.branches.map((branch) => {
+    const directives = getDirectives(branch, node.branches);
+    const [child] = branch.children;
+    if (
+      !branch.isTemplateIf &&
+      branch.children.length === 1 &&
+      child.type === NodeTypes.ELEMENT
+    ) {
+      const el = createNodeSchema(child, parent);
+      el.directives = [...directives, ...(el.directives || [])];
+      return el;
+    }
 
-  // template v-if/v-else/v-else-if: 每个分支独立创建包装节点
-  if (first?.isTemplateIf) {
-    return branches.map((branch) => {
-      const directives = getDirectives(branch as any, branches);
-      const el = { name: 'div', directives };
-      return transformChildren(el, branch.children || []);
-    });
-  }
-
-  // 单分支但多子节点或非元素子节点: 创建 div 包装
-  if (
-    children.length > 1 ||
-    (children[0] && children[0].type !== NodeTypes.ELEMENT)
-  ) {
-    const directives = getDirectives(first as any, branches);
-    const el = { name: 'div', directives };
-    return transformChildren(el, first.children);
-  }
-
-  // 单分支单元素子节点: 直接将指令附加到元素上
-  return transformBranches(branches);
+    const wrapper = { id: uid(), name: 'div', directives };
+    pickContext(wrapper, parent);
+    return transformChildren(wrapper, branch.children);
+  });
 }

@@ -1,4 +1,6 @@
 import { expect, test, describe } from 'vitest';
+import { generator } from '@vtj/coder';
+import { parseVue } from '../src';
 import { parseTemplate } from '../src/vue/template';
 
 describe('parseTemplate - v-if/v-else-if/v-else', () => {
@@ -21,6 +23,60 @@ describe('parseTemplate - v-if/v-else-if/v-else', () => {
 <div v-else>C</div>`;
     const result = parseTemplate('test-id', 'test.vue', content);
     expect(result.nodes.length).toBeGreaterThan(0);
+  });
+
+  test('混合条件链保留每个分支、局部指令和循环作用域', () => {
+    const { nodes, context } = parseTemplate(
+      'id',
+      'Item.vue',
+      `
+      <section v-for="row in rows">
+        <i v-if="row.busy" v-show="visible">加载</i>
+        <template v-else-if="row.ready">
+          <strong v-show="row.active">{{ row.title }}</strong>
+          <span>{{ row.count }}</span>
+        </template>
+        <template v-else>
+          <h3>更多</h3>
+          <p v-for="item in row.items">{{ item }}</p>
+        </template>
+      </section>`
+    );
+    const [first, middle, last] = nodes[0].children as typeof nodes;
+    expect(first.name).toBe('i');
+    expect(first.directives?.map((d) => d.name)).toEqual(['vIf', 'vShow']);
+    expect(middle.directives?.map((d) => d.name)).toEqual(['vElseIf']);
+    expect(middle.children).toHaveLength(2);
+    expect(last.directives?.[0].name).toBe('vElse');
+    const children = last.children as typeof nodes;
+    expect(children.map((n) => n.name)).toEqual(['h3', 'p']);
+    expect(context[children[1].id!].has('row')).toBe(true);
+    expect(context[children[1].id!].has('item')).toBe(true);
+  });
+
+  test('Vue 转成 DSL 再出码保留多节点和后续普通分支', async () => {
+    const source = `<template>
+      <div v-if="busy">等待</div>
+      <template v-else-if="items.length">
+        <h2>标题</h2><p>说明</p>
+        <span v-for="item in items">{{ item }}</span>
+      </template>
+      <button v-else>重试</button>
+    </template>
+    <script setup>
+      import { ref } from 'vue';
+      const busy = ref(false);
+      const items = ref([]);
+    </script>`;
+    const dsl = await parseVue({
+      id: 'id',
+      name: 'ItemList',
+      source,
+      project: { name: 'Demo' }
+    });
+    const vue = await generator({ dsl, dependencies: [] });
+    expect(vue).toMatch(/v-else-if[^]*标题[^]*说明[^]*v-for/);
+    expect(vue).toContain('<button v-else>重试</button>');
   });
 
   test('should parse template v-if', () => {
@@ -194,12 +250,9 @@ describe('parseTemplate - custom directives', () => {
 
 describe('parseTemplate - with options', () => {
   test('should parse with platform option', () => {
-    const result = parseTemplate(
-      'test-id',
-      'test.vue',
-      '<view>Uni</view>',
-      { platform: 'uniapp' as any }
-    );
+    const result = parseTemplate('test-id', 'test.vue', '<view>Uni</view>', {
+      platform: 'uniapp' as any
+    });
     expect(result.nodes.length).toBe(1);
   });
 

@@ -51,6 +51,7 @@
 
     <SummaryCard
       :text="round.summaryText"
+      :verification="verification"
       :reasoning="round.summaryReasoning"
       :error="round.summaryError"
       :retryable="retryable"
@@ -92,6 +93,16 @@
     code: boolean;
     detailsCommand: number;
   }>();
+
+  const verification = computed(() => {
+    if (props.round.architectPlan?.safety === 'readonly') return '';
+    const checks = props.round.editorResults.map((step) => step.verification);
+    if (checks.some((check) => check?.passed === false)) return '检查未通过';
+    const count = checks.filter(
+      (check) => check?.stage === 'preview' && check.passed
+    ).length;
+    return count ? `已核对 ${count} 项预览条件` : '页面效果未验证';
+  });
 
   const roundLabel = computed(() => `第 ${props.roundNumber} 轮`);
 

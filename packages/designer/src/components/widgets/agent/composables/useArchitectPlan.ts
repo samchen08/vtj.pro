@@ -111,6 +111,10 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
   }
 
   function classifyError(steps: StepRecord[]): string | undefined {
+    const failedCheck = steps.find(
+      (step) => step.verification?.passed === false
+    );
+    if (failedCheck) return failedCheck.verification?.stage;
     const error = steps.find((step) => step.error)?.error || '';
     if (!error) return;
     if (/拒绝|审批/.test(error)) return 'approval_rejected';
@@ -211,12 +215,16 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       totalDuration: Date.now() - opts.startTime,
       model: opts.model,
       agentMode: 'dual',
-      promptVersion: 'architect-editor-v1',
-      toolSchemaVersion: '1',
+      promptVersion: 'architect-editor-v2',
+      toolSchemaVersion: '2',
       checkpointId: opts.checkpointId,
-      verificationPassed: verifications.length
-        ? verifications.every((item) => item.passed)
-        : undefined,
+      // 单独的 refresh 不能算作效果验收。
+      verificationPassed: verifications.some((v) => !v.passed)
+        ? false
+        : verifications.some((v) => v.stage !== 'runtime') &&
+            opts.status === 'completed'
+          ? true
+          : undefined,
       errorCategory: classifyError(opts.stepsJson)
     });
   }

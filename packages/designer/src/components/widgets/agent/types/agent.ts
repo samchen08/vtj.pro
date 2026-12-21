@@ -54,6 +54,8 @@ export interface PlanStep {
   toolName?: string;
   /** Architect 已确认的工具位置参数；动态值使用 StepResultRef */
   parameters?: unknown[];
+  /** 保存后必须出现在源码中的稳定标记 */
+  verify?: string[];
   /** 步骤依赖（服务端 HarnessPlan 协议字段，透传保留） */
   dependsOn?: string[];
 }
@@ -86,6 +88,7 @@ export interface StepMeta {
   target?: string;
   toolName?: string;
   parameters?: unknown[];
+  verify?: string[];
 }
 
 export type ToolDirectMode = 'off' | 'shadow' | 'on';
@@ -150,7 +153,9 @@ export interface EditorStepResult {
 
 export interface VerificationResult {
   passed: boolean;
-  stage: 'runtime';
+  stage: 'runtime' | 'source' | 'api' | 'preview';
+  /** 由执行器记录的实测范围，不包含源码和原始响应。 */
+  evidence?: string;
   errors: string[];
   duration: number;
 }
@@ -261,6 +266,7 @@ export interface ExportedStep {
   type: string;
   status: 'failed' | 'completed' | 'executing';
   error: string | null;
+  verification?: VerificationResult;
   turns: ExportedTurn[];
 }
 
