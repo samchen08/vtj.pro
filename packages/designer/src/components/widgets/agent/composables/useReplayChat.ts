@@ -218,7 +218,12 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
         dsl: parseDsl(chat.dsl)
       };
       turn.resultSummary =
-        toolInfo.verification?.evidence || toolInfo.resultSummary;
+        [
+          toolInfo.verification?.evidence,
+          toolInfo.verification?.errors?.join('\n')
+        ]
+          .filter(Boolean)
+          .join('\n') || toolInfo.resultSummary;
       turn.approval = toolInfo.approval;
 
       if (hasToolContent && toolInfo.action) {

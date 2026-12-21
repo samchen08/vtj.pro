@@ -1,5 +1,6 @@
 import { ref } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import type { NodeSchema } from '@vtj/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useEditorStep } from '../../src/components/widgets/agent/composables/useEditorStep';
 import { useReplayChat } from '../../src/components/widgets/agent/composables/useReplayChat';
 import { buildSummaryPrompt } from '../../src/components/widgets/agent/utils/summary';
@@ -24,8 +25,14 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
   const current = {
     id: 'page',
     source: '<div>旧</div>',
+    nodes: [] as NodeSchema[],
     toDsl() {
-      return { id: this.id, source: this.source, __VERSION__: 'version' };
+      return {
+        id: this.id,
+        nodes: this.nodes,
+        source: this.source,
+        __VERSION__: 'version'
+      };
     }
   };
   const project = {
@@ -37,6 +44,11 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
   const execute = vi.fn(async () => true);
   const engine = {
     current: { value: current },
+    simulator: {
+      rendered: { value: Symbol() },
+      renderer: { context: { __id: current.id, __refs: {} } },
+      contentWindow: window
+    },
     project: { value: project },
     service: {
       genVueContent: vi.fn(async (_p, dsl) => dsl.source),
@@ -93,7 +105,116 @@ const edit: PlanStep = {
   verify: ['新']
 };
 
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
+
+function simulate(outputs: string[], texts: string[]) {
+  const values = setup(outputs);
+  const { engine, execute } = values;
+  const current = engine.current.value;
+  current.nodes = [{ id: 'title', name: 'h1', children: '新' }];
+  engine.service.parseVue.mockImplementation(async (_p, dsl) => ({
+    ...dsl,
+    nodes: current.nodes
+  }));
+  execute.mockImplementation(async () => {
+    engine.simulator.rendered.value = Symbol();
+    const el = document.createElement('h1');
+    el.dataset.vtj = 'title';
+    el.innerText = texts.shift() || '新';
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
+    document.body.replaceChildren(el);
+    return true;
+  });
+  return values;
+}
+
 describe('Editor 验证链', () => {
+  it.each(['diff', 'vue_code'] as const)(
+    '未规划任何检查时 %s 自动核对预览，只刷新一次',
+    async (type) => {
+      const code =
+        type === 'diff'
+          ? patch('<div>旧</div>', '<h1>新</h1>')
+          : '\x60\x60\x60vue\n<template><h1>新</h1></template>\n\x60\x60\x60';
+      const { run, execute, slots, saveChat } = simulate([code], ['新']);
+      const result = await run({ ...edit, type, verify: undefined });
+      expect(result.error).toBeNull();
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(execute).toHaveBeenCalledWith('refresh', []);
+      expect(slots[0].verification).toMatchObject({
+        stage: 'preview',
+        passed: true
+      });
+      const last = saveChat.mock.calls.at(-1)![0];
+      const { verification } = JSON.parse(last.toolContent);
+      expect(verification.evidence).toContain('已读回');
+      expect(verification.evidence).toContain('1 项静态文字或控件');
+    }
+  );
+
+  it.each([true, false])(
+    '实际文字不匹配时根据最新文件修复一次，重验结果为 %s',
+    async (succeeds) => {
+      vi.useFakeTimers();
+      const { run, execute, slots, streamCompletion, requestApproval } =
+        simulate(
+          [
+            patch('<div>旧</div>', '<h1>新</h1>'),
+            patch('<h1>新</h1>', '<h1 class="fixed">新</h1>')
+          ],
+          ['旧', succeeds ? '新' : '旧']
+        );
+      const pending = run(edit);
+      await vi.runAllTimersAsync();
+      const result = await pending;
+      expect(slots[0].turns[1].prompt).toContain('可见文字与保存内容不一致');
+      expect(streamCompletion).toHaveBeenCalledTimes(2);
+      expect(requestApproval).toHaveBeenCalledTimes(2);
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(result.error === null).toBe(succeeds);
+      expect(slots[0].verification).toMatchObject({
+        stage: 'preview',
+        passed: succeeds
+      });
+    }
+  );
+
+  it('不能删除未通过的检查目标来宣告修复', async () => {
+    vi.useFakeTimers();
+    const { run, engine, requestApproval } = simulate(
+      [
+        patch('<div>旧</div>', '<h1>新</h1>'),
+        patch('<h1>新</h1>', '<p>新</p>')
+      ],
+      ['旧']
+    );
+    engine.service.parseVue
+      .mockResolvedValueOnce({ id: 'page', source: '<h1>新</h1>' })
+      .mockResolvedValueOnce({ id: 'page', source: '<p>新</p>', nodes: [] });
+    const pending = run(edit);
+    await vi.runAllTimersAsync();
+    expect((await pending).error).toContain('移除了');
+    expect(requestApproval).toHaveBeenCalledOnce();
+  });
+
+  it('未收到新渲染时不使用旧页面，不让模型盲目改写', async () => {
+    vi.useFakeTimers();
+    const { run, execute, slots, streamCompletion } = simulate(
+      [patch('<div>旧</div>', '<h1>新</h1>')],
+      []
+    );
+    execute.mockResolvedValue(true);
+    const pending = run(edit);
+    await vi.runAllTimersAsync();
+    expect((await pending).error).toContain('未收到');
+    expect(slots[0].verification?.passed).toBe(false);
+    expect(streamCompletion).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it('拒绝空改动，纠正后读回实际源码，并在回放和总结中区分源码与页面', async () => {
     const { run, slots, engine, saveChat, requestApproval } = setup([
       patch('<div>旧</div>', '<!--新-->\n<div>旧</div>'),

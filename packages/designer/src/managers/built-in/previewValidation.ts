@@ -9,28 +9,39 @@ interface PreviewCheck {
   layout?: 'row' | 'column';
 }
 
+export function isVisible(node: HTMLElement) {
+  const rect = node.getBoundingClientRect();
+  if (!rect.width || !rect.height || !node.isConnected) return false;
+  for (let el: HTMLElement | null = node; el; el = el.parentElement) {
+    const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+    if (
+      el.hidden ||
+      style?.display === 'none' ||
+      style?.visibility === 'hidden' ||
+      style?.opacity === '0'
+    )
+      return false;
+  }
+  return true;
+}
+
+export const normalizeText = (value: string) =>
+  value.replace(/\s+/g, ' ').trim();
+
 // 只检查指定目标，不向模型发送页面全文、表单值或 DOM 快照。
 function inspect(doc: Document, check: PreviewCheck) {
   const { selector, text, count, layout } = check;
   const nodes = Array.from(doc.querySelectorAll<HTMLElement>(selector)).filter(
-    (node) => {
-      const rect = node.getBoundingClientRect();
-      if (!rect.width || !rect.height) return false;
-      for (let el: HTMLElement | null = node; el; el = el.parentElement) {
-        const style = doc.defaultView?.getComputedStyle(el);
-        if (style?.visibility === 'hidden' || style?.opacity === '0')
-          return false;
-      }
-      return true;
-    }
+    isVisible
   );
   if (!nodes.length || (count !== undefined && nodes.length !== count)) {
     return `匹配到 ${nodes.length} 个可见元素`;
   }
-  const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
   if (
     text !== undefined &&
-    !nodes.some((el) => normalize(el.innerText || '') === normalize(text))
+    !nodes.some(
+      (el) => normalizeText(el.innerText || '') === normalizeText(text)
+    )
   ) {
     return '未找到完全匹配的可见文字';
   }

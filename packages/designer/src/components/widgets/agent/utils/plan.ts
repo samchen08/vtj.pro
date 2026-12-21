@@ -8,6 +8,7 @@
 import type { ToolRegistry } from '../../../../framework';
 import type {
   PlanResult,
+  PlanStep,
   PlanningContextRequest,
   StepResultRef
 } from '../types/agent';
@@ -106,6 +107,45 @@ function normalizePlan(plan: any, registry?: ToolRegistry): PlanResult {
     safety: plan.safety || (steps.length === 0 ? 'readonly' : plan.safety),
     steps
   };
+}
+
+/**
+ * 写入步骤返回前已经刷新并完成检查。合并旧计划中对同一文件的例行刷新，
+ * 保留独立刷新、被取值的步骤，以及切换文件或其他写入后的刷新。
+ * 只处理已通过校验的新计划，历史会话继续使用当时保存的步骤编号。
+ */
+export function mergeWriteRefresh(plan: PlanResult): PlanResult {
+  const consumers = new Set(
+    plan.steps.flatMap((step) =>
+      collectStepRefs(step.parameters).map((ref) => ref.$ref.stepId)
+    )
+  );
+  const aliases = new Map<string, string[]>();
+  const steps: PlanStep[] = [];
+  let write: PlanStep | undefined;
+  for (const step of plan.steps) {
+    const dependsOn = step.dependsOn && [
+      ...new Set(step.dependsOn.flatMap((id) => aliases.get(id) || [id]))
+    ];
+    if (
+      write &&
+      step.type === 'tool_call' &&
+      step.toolName === 'refresh' &&
+      !step.parameters?.length &&
+      !consumers.has(step.id) &&
+      (!step.target || step.target === write.target)
+    ) {
+      aliases.set(step.id, [...new Set([write.id, ...(dependsOn || [])])]);
+      continue;
+    }
+    steps.push(dependsOn ? { ...step, dependsOn } : step);
+    if (step.type === 'diff' || step.type === 'vue_code') {
+      write = step;
+    } else if (step.type !== 'tool_call' || !step.toolName?.startsWith('get')) {
+      write = undefined;
+    }
+  }
+  return aliases.size ? { ...plan, steps } : plan;
 }
 
 export function validatePlan(

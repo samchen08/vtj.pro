@@ -12,7 +12,7 @@ import type {
   PlanningContextRequest
 } from '../types/agent';
 import type { AgentStatusMessage } from '../utils/messages';
-import { parsePlanOutput } from '../utils/plan';
+import { mergeWriteRefresh, parsePlanOutput } from '../utils/plan';
 import { pickChat } from '../utils/response';
 import { Messages } from '../utils/messages';
 import { buildSummaryPrompt } from '../utils/summary';
@@ -215,13 +215,16 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       totalDuration: Date.now() - opts.startTime,
       model: opts.model,
       agentMode: 'dual',
-      promptVersion: 'architect-editor-v2',
+      promptVersion: 'architect-editor-v3',
       toolSchemaVersion: '2',
       checkpointId: opts.checkpointId,
-      // 单独的 refresh 不能算作效果验收。
+      // 仅源码读回或运行时检查不能作为页面效果通过的证据。
       verificationPassed: verifications.some((v) => !v.passed)
         ? false
-        : verifications.some((v) => v.stage !== 'runtime') &&
+        : !verifications.some((v) => v.stage === 'source') &&
+            verifications.some(
+              (v) => v.stage === 'preview' || v.stage === 'api'
+            ) &&
             opts.status === 'completed'
           ? true
           : undefined,
@@ -591,7 +594,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       return;
     }
 
-    round.architectPlan = plan;
+    // 保存实际运行的步骤，保证回放、重试和断点序号一致。原始计划保留在 architectRecords 中。
+    round.architectPlan = plan && mergeWriteRefresh(plan);
     round.modelUsed = planResult?.modelUsed;
 
     // ── 保存 Architect chat（保存最终一次流式输出） ──
@@ -600,7 +604,10 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         id: activeArchitectChatId,
         topicId,
         userId,
-        content: round.architectStreamText || ' ',
+        content:
+          round.architectPlan !== plan
+            ? JSON.stringify(round.architectPlan)
+            : round.architectStreamText || ' ',
         message: plan ? '' : planError || Messages.planInvalid.text,
         status: plan ? 'Success' : 'Failed',
         result: planResult,

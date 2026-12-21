@@ -30,6 +30,11 @@ import {
   sourceError,
   verification
 } from '../utils/verification';
+import {
+  inspectPreview,
+  previewTargets,
+  retainsTargets
+} from '../utils/autoPreview';
 import { MAX_TURNS, TOOL_TIMEOUT_MS } from '../constants';
 import type { Engine } from '../../../../framework';
 import type {
@@ -462,6 +467,8 @@ export function useEditorStep(deps: EditorStepDeps) {
     const plannedCall =
       directMode === 'off' ? null : getDirectToolCall(runtimeStep, engine);
     let directAttempts = 0;
+    // 只允许针对已观察到的差异自动纠正一次。重新写入仍需经过审批。
+    let previewRepair: ReturnType<typeof previewTargets> | undefined;
 
     /**
      * ReAct: 修复后自动调用 refresh 验证运行时错误是否消除
@@ -502,14 +509,21 @@ export function useEditorStep(deps: EditorStepDeps) {
     }): Promise<StepExecutionResult | 'retry'> {
       const { engine, ti, edChatId } = opts;
       const fileId = step.target || initialFileId;
-      const fail = async (message: string, retry = false) => {
+      const fail = async (
+        message: string,
+        retry = false,
+        previewEvidence?: string
+      ) => {
         slot.verification = verification(
-          'source',
+          previewEvidence ? 'preview' : 'source',
           Date.now() - stepStart,
-          undefined,
+          previewEvidence,
           message
         );
-        ti.resultSummary = message;
+        if (previewEvidence) slot.verification.runtimePassed = true;
+        ti.resultSummary = [previewEvidence, message]
+          .filter(Boolean)
+          .join('\n');
         await saveChatToolContent(
           edChatId,
           topicId,
@@ -557,6 +571,15 @@ export function useEditorStep(deps: EditorStepDeps) {
         engine.current.value?.id === fileId &&
         engine.project.value === initialProject;
       if (!onTarget()) return fail('当前文件与计划目标不一致，已停止写入');
+      if (
+        previewRepair &&
+        !retainsTargets(
+          previewRepair.required,
+          previewTargets(opts.dsl).required
+        )
+      ) {
+        return fail('修复移除了原有的预览检查目标，已停止写入');
+      }
       const beforeApproval = cloneDeep(
         engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
       );
@@ -617,7 +640,9 @@ export function useEditorStep(deps: EditorStepDeps) {
         originalSource
       );
 
-      // ReAct: 修复后自动 refresh 验证
+      // 同一次刷新同时供运行时检查和 DOM 验收使用。拒绝旧画面。
+      if (!onTarget()) return fail('目标已切换，无法验证本次写入');
+      const previous = engine.simulator?.rendered?.value;
       const needsFix = await applyFixAndVerify();
       if (isCancelled()) return cancelResult(slot);
       if (!needsFix) {
@@ -630,12 +655,49 @@ export function useEditorStep(deps: EditorStepDeps) {
             ? `，已核对 ${step.verify.join('、')}`
             : '';
           const evidence = `${expected.name || fileId} 已读回，源码有变化${markers}；刷新期间未捕获运行时错误`;
-          slot.verification = verification(
-            'source',
-            Date.now() - stepStart,
-            evidence
-          );
           ti.vue = saved;
+          const preview = await inspectPreview(
+            engine,
+            expected,
+            previous,
+            signal
+          );
+          if (isCancelled()) return cancelResult(slot);
+          if (
+            !onTarget() ||
+            !sameJson(
+              expected,
+              engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
+            )
+          ) {
+            return fail(
+              '检查期间文件发生变化，请重新确认预览',
+              false,
+              evidence
+            );
+          }
+          if (preview.status === 'mismatch') {
+            const retry = !previewRepair;
+            previewRepair ??= previewTargets(expected);
+            return fail(
+              `预览与保存内容不符：${preview.message}。请保留原内容并修复显示问题。`,
+              retry,
+              evidence
+            );
+          }
+          if (
+            preview.status === 'unavailable' &&
+            (expected.nodes?.length ||
+              initialProject?.currentFile?.type === 'page')
+          ) {
+            return fail(`预览检查未完成：${preview.message}`, false, evidence);
+          }
+          slot.verification = verification(
+            preview.status === 'passed' ? 'preview' : 'source',
+            Date.now() - stepStart,
+            `${evidence}；${preview.message}`
+          );
+          slot.verification.runtimePassed = true;
         } catch (e) {
           if (isCancelled()) return cancelResult(slot);
           return fail(`保存后检查失败：${(e as Error).message}`);
@@ -792,8 +854,11 @@ export function useEditorStep(deps: EditorStepDeps) {
         }
       }
 
-      if ('verification' in execResult)
+      if ('verification' in execResult) {
         slot.verification = execResult.verification;
+        ti.resultSummary =
+          slot.verification?.evidence || slot.verification?.errors.join('\n');
+      }
       ti.toolResult = execResult;
       await saveChatToolContent(
         edChatId,
@@ -1080,8 +1145,11 @@ export function useEditorStep(deps: EditorStepDeps) {
             signal,
             runtimeStep
           );
-          if (execResult.verification)
+          if (execResult.verification) {
             slot.verification = execResult.verification;
+            ti.resultSummary =
+              slot.verification.evidence || slot.verification.errors.join('\n');
+          }
           if (isCancelled()) return cancelResult(slot);
 
           ti.toolResult = {

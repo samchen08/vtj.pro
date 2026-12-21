@@ -4,6 +4,7 @@
  */
 
 import { cloneDeep } from '@vtj/utils';
+import { inspectPreview } from './autoPreview';
 import type { Engine } from '../../../../framework';
 import type { PlanStep, VerificationResult } from '../types/agent';
 import {
@@ -72,6 +73,15 @@ export async function executeTool(
         }
       }
     }
+    // 独立刷新同样查看当前画面。写入内的刷新没有 step，由写入流程在读回后核对。
+    const target =
+      action === 'refresh' && step?.toolName === 'refresh'
+        ? engine.current?.value?.toDsl()
+        : undefined;
+    const previous = target && engine.simulator?.rendered?.value;
+    if (target && step?.target && step.target !== target.id) {
+      throw new Error('当前文件与刷新目标不一致');
+    }
     const result = await withTimeout(
       engine.toolRegistry.execute(action, parameters),
       timeoutMs,
@@ -103,6 +113,25 @@ export async function executeTool(
         result === true ? '刷新期间未捕获运行时错误' : undefined,
         result === true ? undefined : result || '刷新异常'
       );
+      if (result === true && target?.nodes?.length) {
+        const observed = await inspectPreview(engine, target, previous, signal);
+        const error =
+          observed.status === 'passed' ? undefined : observed.message;
+        output.duration = Date.now() - startTime;
+        output.verification = verification(
+          'preview',
+          output.duration,
+          error
+            ? output.verification.evidence
+            : `${output.verification.evidence}；${observed.message}`,
+          error
+        );
+        output.verification.runtimePassed = true;
+        if (error) {
+          output.success = false;
+          output.error = error;
+        }
+      }
     }
     return output;
   } catch (e: any) {

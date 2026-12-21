@@ -147,13 +147,15 @@ export interface EditorStepResult {
   duration?: number;
   /** 取消时产生的未完成槽位标记（断点恢复时定位用） */
   aborted?: boolean;
-  /** 代码应用后的运行时验证结果 */
+  /** 当前步骤最后一次检查的结果，技术细节仅供详情、回放和审计使用。 */
   verification?: VerificationResult;
 }
 
 export interface VerificationResult {
   passed: boolean;
   stage: 'runtime' | 'source' | 'api' | 'preview';
+  /** 写入步骤内确实执行过且通过了 refresh，供评测识别。 */
+  runtimePassed?: boolean;
   /** 由执行器记录的实测范围，不包含源码和原始响应。 */
   evidence?: string;
   errors: string[];
