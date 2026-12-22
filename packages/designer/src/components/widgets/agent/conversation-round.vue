@@ -51,6 +51,7 @@
 
     <SummaryCard
       :text="round.summaryText"
+      :checks="checks"
       :reasoning="round.summaryReasoning"
       :error="round.summaryError"
       :retryable="retryable"
@@ -92,6 +93,17 @@
     code: boolean;
     detailsCommand: number;
   }>();
+
+  const checks = computed(() =>
+    props.round.editorResults.flatMap((step) => {
+      const result = step.verification;
+      if (!result) return [];
+      const detail = [result.evidence, ...result.errors]
+        .filter(Boolean)
+        .join('\n');
+      return detail ? [`第 ${step.stepIdx + 1} 步  ${detail}`] : [];
+    })
+  );
 
   const roundLabel = computed(() => `第 ${props.roundNumber} 轮`);
 

@@ -4,7 +4,6 @@
       <span class="assistant-avatar">AI</span>
       <strong>任务总结</strong>
       <span v-if="error" class="summary-error">生成失败</span>
-      <span v-else class="summary-success">完成</span>
     </div>
     <div class="assistant-content">
       <div v-if="error" class="error-block">
@@ -27,23 +26,33 @@
         <pre ref="reasoningPreRef">{{ reasoning }}</pre>
       </details>
       <StreamMarkdown
-        v-if="text"
+        v-if="summary.body"
         class="answer-content"
-        :content="text"
+        :content="summary.body"
         :code="code"
         @click="(...args) => $emit('view', ...args)"></StreamMarkdown>
+      <details
+        v-if="details"
+        :key="`checks-${detailsCommand}`"
+        class="reasoning checks"
+        :open="detailsCommand > 0">
+        <summary>查看验证详情</summary>
+        <pre>{{ details }}</pre>
+      </details>
     </div>
   </section>
 </template>
 
 <script lang="ts" setup>
-  import { ref, toRef, onUnmounted } from 'vue';
+  import { computed, ref, toRef, onUnmounted } from 'vue';
+  import { splitSummary } from './utils/summary';
   import { ElButton } from 'element-plus';
   import StreamMarkdown from './stream-markdown.vue';
   import { useContentAutoScroll } from './composables/useAutoScroll';
 
   const props = defineProps<{
     text: string;
+    checks?: string[];
     reasoning: string;
     error: string;
     code: boolean;
@@ -54,6 +63,13 @@
     view: [source: string, language: string];
     retry: [];
   }>();
+
+  const summary = computed(() => splitSummary(props.text));
+  const details = computed(() =>
+    [...(props.checks || []), summary.value.technical]
+      .filter(Boolean)
+      .join('\n\n')
+  );
 
   // ── 流式内容自动滚到底部 ──
   const reasoningPreRef = ref<HTMLElement>();
@@ -90,14 +106,13 @@
     font-weight: 600;
   }
 
-  .summary-success,
-  .summary-error {
-    margin-left: auto;
-    color: var(--el-color-success);
-    font-size: 11px;
+  .checks {
+    margin: 6px 0 0;
   }
 
   .summary-error {
+    margin-left: auto;
+    font-size: 11px;
     color: var(--el-color-danger);
   }
 

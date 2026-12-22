@@ -8,7 +8,7 @@
     </header>
 
     <div v-if="step.error" class="error-block">
-      <span>{{ step.error }}</span>
+      <span>{{ userError }}</span>
       <ElButton
         v-if="retryable"
         link
@@ -129,6 +129,10 @@
           <div v-else-if="turn.approval" class="approval-result">
             {{ approvalFeedback(turn) }}
           </div>
+          <div v-if="step.done && turn.resultSummary" class="tool-data">
+            <span>验证详情</span>
+            <pre>{{ turn.resultSummary }}</pre>
+          </div>
         </div>
       </el-collapse-item>
     </el-collapse>
@@ -162,6 +166,24 @@
   const stepStatus = computed(() =>
     props.step.error ? 'failed' : props.step.done ? 'completed' : 'running'
   );
+
+  const userError = computed(() => {
+    const { verification, error } = props.step;
+    if (
+      !verification ||
+      verification.passed ||
+      !verification.errors.includes(error || '')
+    )
+      return error;
+    return (
+      {
+        source: '修改未能确认，请展开详情查看原因。',
+        runtime: '页面运行时出现问题，请展开详情查看原因。',
+        preview: '页面显示未能确认，请查看预览或展开详情。',
+        api: '接口配置未能确认，请展开详情查看原因。'
+      }[verification.stage] || '检查未通过，请展开详情查看原因。'
+    );
+  });
 
   const stepStatusLabel = computed(() => {
     if (props.step.error) return '失败';
@@ -205,7 +227,9 @@
 
   function approvalFeedback(turn: EditorTurn): string {
     if (turn.approval?.status === 'rejected') return '× 已拒绝，操作未执行';
-    if (turn.type === 'vue_code' || turn.type === 'diff') return '✓ 已应用';
+    if (turn.type === 'vue_code' || turn.type === 'diff') {
+      return '已批准';
+    }
     if (!turn.toolResult) return '✓ 已批准，正在执行…';
     return turn.toolResult.success ? '✓ 已执行' : '! 已批准，但执行失败';
   }

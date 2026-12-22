@@ -21,8 +21,20 @@ import {
   bindActiveParameters,
   getDirectToolCall,
   isSameToolCall,
+  sameJson,
   resolveStepReferences
 } from '../utils/directTool';
+import {
+  blockInputContext,
+  readBackSource,
+  sourceError,
+  verification
+} from '../utils/verification';
+import {
+  inspectPreview,
+  previewTargets,
+  retainsTargets
+} from '../utils/autoPreview';
 import { MAX_TURNS, TOOL_TIMEOUT_MS } from '../constants';
 import type { Engine } from '../../../../framework';
 import type {
@@ -31,11 +43,17 @@ import type {
   StreamCompletionResult,
   StepExecutionResult,
   EditorStepDeps,
+  VerificationResult,
   SaveChatBody
 } from '../types/agent';
 
 const AGENT_SOURCE_VERSION = 'version';
-const CODE_STEP_TOOLS = new Set(['getSkills', 'getCurrentFileContent']);
+const CODE_STEP_TOOLS = new Set([
+  'getSkills',
+  'getCurrentFileContent',
+  'getFileContent',
+  'getApis'
+]);
 
 /** 正则转义 */
 function escapeRegExp(str: string): string {
@@ -242,6 +260,7 @@ export function useEditorStep(deps: EditorStepDeps) {
       result?: any;
       error?: string;
       duration: number;
+      verification?: VerificationResult;
     },
     approval: EditorStepResult['turns'][0]['approval'],
     stepId: string,
@@ -256,6 +275,12 @@ export function useEditorStep(deps: EditorStepDeps) {
           id: chatId,
           topicId,
           userId,
+          ...(result.verification?.passed === false
+            ? {
+                status: 'Error',
+                message: result.verification.errors.join('\n')
+              }
+            : {}),
           toolCallId: `${stepId}_${action}`,
           toolContent: JSON.stringify({
             action,
@@ -264,6 +289,7 @@ export function useEditorStep(deps: EditorStepDeps) {
             success: result.success,
             error: result.error,
             duration: result.duration,
+            verification: result.verification,
             approval,
             direct
           })
@@ -361,9 +387,16 @@ export function useEditorStep(deps: EditorStepDeps) {
       (step.toolName ? `工具: ${step.toolName}\n` : '');
 
     // 注入最新项目结构摘要（服务端 projectCache 为话题创建时快照，实时状态在此补充）
-    const projectContext = getProjectContext(getEngine());
+    const initialEngine = getEngine();
+    const initialFileId = initialEngine?.current?.value?.id;
+    const initialProject = initialEngine?.project?.value;
+    const projectContext = getProjectContext(initialEngine);
     if (projectContext) {
       stepPrompt += projectContext;
+    }
+
+    if (step.verify?.length) {
+      stepPrompt += `\n${step.toolName === 'setApi' ? '模拟模板须包含以下字段' : '保存后源码须包含以下标记'}（按实际功能实现，不得只补注释）：${JSON.stringify(step.verify)}`;
     }
 
     // diff 类型步骤：预取当前文件源码注入 prompt，确保 SEARCH 块基于最新代码
@@ -371,6 +404,12 @@ export function useEditorStep(deps: EditorStepDeps) {
       const sourceContext = await getCurrentSourceContext(getEngine());
       if (sourceContext) {
         stepPrompt += sourceContext;
+        if (initialEngine) {
+          stepPrompt += await blockInputContext(
+            initialEngine,
+            initialEngine.current.value?.toDsl().nodes
+          );
+        }
       }
     }
 
@@ -383,6 +422,7 @@ export function useEditorStep(deps: EditorStepDeps) {
       retrySlot.reasoning = '';
       retrySlot.error = null;
       retrySlot.done = false;
+      retrySlot.verification = undefined;
       // 续跑成功后清除取消标记，避免残留影响后续断点定位
       retrySlot.aborted = false;
     } else {
@@ -427,15 +467,15 @@ export function useEditorStep(deps: EditorStepDeps) {
     const plannedCall =
       directMode === 'off' ? null : getDirectToolCall(runtimeStep, engine);
     let directAttempts = 0;
+    // 只允许针对已观察到的差异自动纠正一次。重新写入仍需经过审批。
+    let previewRepair: ReturnType<typeof previewTargets> | undefined;
 
     /**
      * ReAct: 修复后自动调用 refresh 验证运行时错误是否消除
      * @returns true = 仍有错误需继续修复，false = 验证通过或无需验证
      */
-    async function applyFixAndVerify(force = false): Promise<boolean> {
-      if ((!force && !ctx.needsRefreshVerify) || isCancelled()) return false;
-
-      const verifyResult = await executeTool(
+    async function applyFixAndVerify(): Promise<boolean> {
+      const result = await executeTool(
         getEngine()!,
         'refresh',
         [],
@@ -443,29 +483,10 @@ export function useEditorStep(deps: EditorStepDeps) {
         signal
       );
       if (isCancelled()) return false;
-      if (verifyResult.success && verifyResult.result === true) {
-        // 验证通过：无运行时错误
-        ctx.needsRefreshVerify = false;
-        slot.verification = {
-          passed: true,
-          stage: 'runtime',
-          errors: [],
-          duration: verifyResult.duration
-        };
-        return false;
-      }
-
-      // 仍有错误，自动获取源码并反馈给 LLM 继续修复
+      slot.verification = result.verification;
+      if (result.verification?.passed) return false;
       const errMsg =
-        typeof verifyResult.result === 'string'
-          ? verifyResult.result
-          : verifyResult.error || '未知错误';
-      slot.verification = {
-        passed: false,
-        stage: 'runtime',
-        errors: [errMsg],
-        duration: verifyResult.duration
-      };
+        result.verification?.errors[0] || result.error || '刷新失败';
       const sourceContext = await getCurrentSourceContext(getEngine());
       ctx.nextPrompt = `O: 修复已应用，但 refresh 仍检测到运行时错误${sourceContext}\n\n错误信息:\n${errMsg}\n\n请根据上述错误和源码继续修复。`;
       return true;
@@ -486,6 +507,100 @@ export function useEditorStep(deps: EditorStepDeps) {
       dsl: any;
       getOriginalSource: () => Promise<string>;
     }): Promise<StepExecutionResult | 'retry'> {
+      const { engine, ti, edChatId } = opts;
+      const fileId = step.target || initialFileId;
+      const fail = async (
+        message: string,
+        retry = false,
+        previewEvidence?: string
+      ) => {
+        slot.verification = verification(
+          previewEvidence ? 'preview' : 'source',
+          Date.now() - stepStart,
+          previewEvidence,
+          message
+        );
+        if (previewEvidence) slot.verification.runtimePassed = true;
+        ti.resultSummary = [previewEvidence, message]
+          .filter(Boolean)
+          .join('\n');
+        await saveChatToolContent(
+          edChatId,
+          topicId,
+          userId,
+          opts.action,
+          [],
+          {
+            success: false,
+            error: message,
+            duration: slot.verification.duration,
+            verification: slot.verification
+          },
+          ti.approval,
+          step.id
+        );
+        if (
+          retry &&
+          !slot.turns.some(
+            (turn) =>
+              turn.turn !== ti.turn &&
+              turn.content === opts.content &&
+              turn.resultSummary === message
+          )
+        ) {
+          const source = await getCurrentSourceContext(engine);
+          ctx.nextPrompt = `O: ${message}\n请按原需求基于最新源码修正，不要重复提交同一修改。${source}`;
+          return 'retry' as const;
+        }
+        slot.error = message;
+        slot.done = true;
+        return errResult(message, totalTokens, stepStart, opts.content);
+      };
+      if (Array.isArray(opts.dsl) || typeof opts.dsl === 'string') {
+        const reason = Array.isArray(opts.dsl) ? opts.dsl.join('\n') : opts.dsl;
+        return fail(`Vue 转 DSL 失败：${reason}`, true);
+      }
+      if (!opts.dsl?.id) {
+        return fail(
+          `Vue 转 DSL 失败：${opts.dsl?.message || '未返回有效文件'}`
+        );
+      }
+      const onTarget = () =>
+        fileId &&
+        opts.dsl?.id === fileId &&
+        engine.current.value?.id === fileId &&
+        engine.project.value === initialProject;
+      if (!onTarget()) return fail('当前文件与计划目标不一致，已停止写入');
+      if (
+        previewRepair &&
+        !retainsTargets(
+          previewRepair.required,
+          previewTargets(opts.dsl).required
+        )
+      ) {
+        return fail('修复移除了原有的预览检查目标，已停止写入');
+      }
+      const beforeApproval = cloneDeep(
+        engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
+      );
+      const originalSource = await opts.getOriginalSource();
+      const issue = sourceError(step, originalSource, opts.vueCode);
+      if (issue) return fail(issue, true);
+      // 带保留项的修改先试出码，避免把转换过程已丢失的内容写回项目。
+      if (step.verify?.length && initialProject) {
+        const converted = await engine.service.genVueContent(
+          initialProject.toDsl(),
+          {
+            ...opts.dsl,
+            __VERSION__: AGENT_SOURCE_VERSION
+          }
+        );
+        if (!converted) return fail('转换后无法生成源码，已停止写入');
+        const problem = sourceError(step, originalSource, converted);
+        if (problem) return fail(`转换后检查未通过：${problem}`, true);
+      }
+      if (isCancelled()) return cancelResult(slot);
+      if (!onTarget()) return fail('目标文件已切换，已停止写入');
       // turn 已在多轮循环开头入列（exposeTurn），此处无需重复
       // applyVue / applyDiff 非注册工具，风险恒为 write（见 getApprovalRisk 兜底规则）
       if (!(await approve(opts.ti, opts.action, 'write'))) {
@@ -494,23 +609,26 @@ export function useEditorStep(deps: EditorStepDeps) {
       }
       if (isCancelled()) return cancelResult(slot);
 
-      opts.ti.vue = opts.vueCode;
-      opts.ti.dsl = opts.dsl;
-
-      // 获取改前的当前文件源码（用于 chat.source 审计追溯，须在 applyAI 前）
-      const originalSource = await opts.getOriginalSource();
-      const applied = await opts.engine.applyAI(opts.dsl);
-      if (!applied) {
-        slot.error = Messages.lockedProject.text;
-        slot.done = true;
-        return errResult(
-          Messages.lockedProject.text,
-          totalTokens,
-          stepStart,
-          opts.content
-        );
+      if (!onTarget()) return fail('审批期间目标文件已切换，已停止写入');
+      if (
+        !sameJson(
+          beforeApproval,
+          engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
+        )
+      ) {
+        return fail('审批期间文件内容已更改，已停止写入以保留新修改');
       }
+      const applied = await opts.engine.applyAI(opts.dsl);
+      if (!applied) return fail(Messages.lockedProject.text);
       if (isCancelled()) return cancelResult(slot);
+
+      if (!onTarget()) return fail('目标已切换，无法验证本次写入');
+      const expected = cloneDeep(
+        engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
+      );
+      ti.vue = opts.vueCode;
+      ti.dsl = opts.dsl;
+      ti.resultSummary = '已应用，等待检查';
 
       // 回写产出的 Vue 源码和 DSL 到 chat（source 记录改前源码）
       await saveChatArtifacts(
@@ -522,8 +640,88 @@ export function useEditorStep(deps: EditorStepDeps) {
         originalSource
       );
 
-      // ReAct: 修复后自动 refresh 验证
-      if (await applyFixAndVerify(true)) return 'retry';
+      // 同一次刷新同时供运行时检查和 DOM 验收使用。拒绝旧画面。
+      if (!onTarget()) return fail('目标已切换，无法验证本次写入');
+      const previous = engine.simulator?.rendered?.value;
+      const needsFix = await applyFixAndVerify();
+      if (isCancelled()) return cancelResult(slot);
+      if (!needsFix) {
+        try {
+          const saved = await readBackSource(engine, expected, signal);
+          if (isCancelled()) return cancelResult(slot);
+          const issue = sourceError(step, originalSource, saved);
+          if (issue) return fail(`保存后检查未通过：${issue}`, true);
+          const markers = step.verify?.length
+            ? `，已核对 ${step.verify.join('、')}`
+            : '';
+          const evidence = `${expected.name || fileId} 已读回，源码有变化${markers}；刷新期间未捕获运行时错误`;
+          ti.vue = saved;
+          const preview = await inspectPreview(
+            engine,
+            expected,
+            previous,
+            signal
+          );
+          if (isCancelled()) return cancelResult(slot);
+          if (
+            !onTarget() ||
+            !sameJson(
+              expected,
+              engine.current.value!.toDsl(AGENT_SOURCE_VERSION)
+            )
+          ) {
+            return fail(
+              '检查期间文件发生变化，请重新确认预览',
+              false,
+              evidence
+            );
+          }
+          if (preview.status === 'mismatch') {
+            const retry = !previewRepair;
+            previewRepair ??= previewTargets(expected);
+            return fail(
+              `预览与保存内容不符：${preview.message}。请保留原内容并修复显示问题。`,
+              retry,
+              evidence
+            );
+          }
+          if (
+            preview.status === 'unavailable' &&
+            (expected.nodes?.length ||
+              initialProject?.currentFile?.type === 'page')
+          ) {
+            return fail(`预览检查未完成：${preview.message}`, false, evidence);
+          }
+          slot.verification = verification(
+            preview.status === 'passed' ? 'preview' : 'source',
+            Date.now() - stepStart,
+            `${evidence}；${preview.message}`
+          );
+          slot.verification.runtimePassed = true;
+        } catch (e) {
+          if (isCancelled()) return cancelResult(slot);
+          return fail(`保存后检查失败：${(e as Error).message}`);
+        }
+      }
+      const check = slot.verification!;
+      ti.resultSummary = check.evidence || check.errors.join('\n');
+      await saveChatToolContent(
+        edChatId,
+        topicId,
+        userId,
+        opts.action,
+        [],
+        {
+          success: check.passed,
+          result: check.evidence,
+          error: check.errors[0],
+          verification: check,
+          duration: check.duration
+        },
+        ti.approval,
+        step.id
+      );
+      if (needsFix) return 'retry';
 
       slot.content = opts.content;
       slot.done = true;
@@ -556,7 +754,8 @@ export function useEditorStep(deps: EditorStepDeps) {
             description: step.description,
             target: step.target,
             toolName: step.toolName,
-            parameters: plannedCall.parameters
+            parameters: plannedCall.parameters,
+            verify: step.verify
           },
           attempt: attempt + 1,
           userId: userId || '',
@@ -633,7 +832,8 @@ export function useEditorStep(deps: EditorStepDeps) {
             plannedCall.action,
             cloneDeep(plannedCall.parameters),
             TOOL_TIMEOUT_MS,
-            signal
+            signal,
+            runtimeStep
           );
 
       // createPage/createBlock 报错但实体已落盘时，按成功恢复，不二次创建。
@@ -654,6 +854,11 @@ export function useEditorStep(deps: EditorStepDeps) {
         }
       }
 
+      if ('verification' in execResult) {
+        slot.verification = execResult.verification;
+        ti.resultSummary =
+          slot.verification?.evidence || slot.verification?.errors.join('\n');
+      }
       ti.toolResult = execResult;
       await saveChatToolContent(
         edChatId,
@@ -673,25 +878,11 @@ export function useEditorStep(deps: EditorStepDeps) {
           plannedCall.action === 'refresh' &&
           typeof execResult.result === 'string'
         ) {
-          slot.verification = {
-            passed: false,
-            stage: 'runtime',
-            errors: [execResult.result],
-            duration: execResult.duration
-          };
           const sourceContext = await getCurrentSourceContext(engine);
           ctx.needsRefreshVerify = true;
           ctx.nextPrompt = `O: refresh 检测到运行时错误${sourceContext}\n\n错误信息:\n${execResult.result}\n\n请根据上述错误信息和源码，分析错误原因并修复代码。`;
           slot.content = '';
         } else {
-          if (plannedCall.action === 'refresh') {
-            slot.verification = {
-              passed: true,
-              stage: 'runtime',
-              errors: [],
-              duration: execResult.duration
-            };
-          }
           slot.content = content;
           slot.done = true;
           return okResult(content, totalTokens, stepStart, {
@@ -701,7 +892,7 @@ export function useEditorStep(deps: EditorStepDeps) {
         }
       } else {
         // 写入调用可能已经部分生效，禁止切回 Editor 让 LLM 重复执行。
-        if (risk) {
+        if (risk || slot.verification?.passed === false) {
           slot.error = execResult.error || '工具执行结果未知';
           slot.done = true;
           return errResult(slot.error, totalTokens, stepStart, content);
@@ -745,6 +936,7 @@ export function useEditorStep(deps: EditorStepDeps) {
             description: step.description,
             target: step.target,
             toolName: step.toolName,
+            verify: step.verify,
             parameters: runtimeStep.parameters
           },
           attempt: attempt + 1,
@@ -819,12 +1011,74 @@ export function useEditorStep(deps: EditorStepDeps) {
           continue;
         }
 
+        // 工具步骤不能用任意代码替代。仅运行时失败后的修复允许提交补丁。
+        if (
+          step.type === 'tool_call' &&
+          !ctx.needsRefreshVerify &&
+          (parsed.type === 'vue_code' || parsed.type === 'diff')
+        ) {
+          await saveChat(
+            edChatId,
+            topicId,
+            userId,
+            fullContent,
+            result,
+            stepTokens,
+            'Error'
+          );
+          ctx.nextPrompt = `O: 当前步骤只允许调用工具 ${step.toolName}，不能用代码替代。`;
+          continue;
+        }
+        // 不允许把失败的验收改成另一个更容易通过的条件。
+        if (
+          step.toolName === 'getPreviewValidation' &&
+          (!parsed.tool ||
+            !isSameToolCall(
+              {
+                action: step.toolName,
+                parameters: runtimeStep.parameters || []
+              },
+              parsed.tool.action,
+              parsed.tool.parameters
+            ))
+        ) {
+          slot.error = '预览检查与计划中的目标或条件不符';
+          slot.done = true;
+          await saveChat(
+            edChatId,
+            topicId,
+            userId,
+            fullContent,
+            result,
+            stepTokens,
+            'Error'
+          );
+          return errResult(slot.error, totalTokens, stepStart);
+        }
+
         // ── 类型分发 ──
         if (parsed.type === 'tool_call' && parsed.tool) {
           ti.type = 'tool_call';
           ti.content = fullContent;
           ti.toolAction = parsed.tool.action;
           ti.toolParams = parsed.tool.parameters;
+          if (
+            step.toolName &&
+            step.toolName !== parsed.tool.action &&
+            riskOf(parsed.tool.action)
+          ) {
+            await saveChat(
+              edChatId,
+              topicId,
+              userId,
+              fullContent,
+              result,
+              stepTokens,
+              'Error'
+            );
+            ctx.nextPrompt = `O: 计划指定 ${step.toolName}，禁止调用其他写入工具。`;
+            continue;
+          }
           const shadowDirect =
             directMode === 'shadow' && plannedCall
               ? {
@@ -888,8 +1142,14 @@ export function useEditorStep(deps: EditorStepDeps) {
             parsed.tool.action,
             execParams,
             TOOL_TIMEOUT_MS,
-            signal
+            signal,
+            runtimeStep
           );
+          if (execResult.verification) {
+            slot.verification = execResult.verification;
+            ti.resultSummary =
+              slot.verification.evidence || slot.verification.errors.join('\n');
+          }
           if (isCancelled()) return cancelResult(slot);
 
           ti.toolResult = {
@@ -914,6 +1174,12 @@ export function useEditorStep(deps: EditorStepDeps) {
 
           exposeTurn(ti);
 
+          if (!execResult.success && execResult.verification) {
+            slot.error = execResult.error || '验证失败';
+            slot.done = true;
+            return errResult(slot.error, totalTokens, stepStart, fullContent);
+          }
+
           // tool_call 类型步骤：成功则立即结束
           if (step.type === 'tool_call' && execResult.success) {
             // refresh 工具特殊处理：result 为字符串（非 true）表示检测到运行时错误，需反馈给 LLM 修复
@@ -921,26 +1187,11 @@ export function useEditorStep(deps: EditorStepDeps) {
               parsed.tool.action === 'refresh' &&
               typeof execResult.result === 'string'
             ) {
-              slot.verification = {
-                passed: false,
-                stage: 'runtime',
-                errors: [execResult.result],
-                duration: execResult.duration
-              };
               // 自动获取当前文件源码，与错误信息一并反馈，避免 LLM 额外调用 getCurrentFileContent
               const sourceContext = await getCurrentSourceContext(getEngine());
               ctx.needsRefreshVerify = true;
               ctx.nextPrompt = `O: refresh 检测到运行时错误${sourceContext}\n\n错误信息:\n${execResult.result}\n\n请根据上述错误信息和源码，分析错误原因并修复代码。`;
               continue;
-            }
-
-            if (parsed.tool.action === 'refresh') {
-              slot.verification = {
-                passed: true,
-                stage: 'runtime',
-                errors: [],
-                duration: execResult.duration
-              };
             }
 
             // 若步骤指定了目标工具（step.toolName），且当前调用的不是目标工具，
@@ -967,7 +1218,6 @@ export function useEditorStep(deps: EditorStepDeps) {
         if (parsed.type === 'vue_code' && parsed.code) {
           ti.type = 'vue_code';
           ti.content = fullContent;
-          ti.resultSummary = 'Vue → DSL 已应用';
 
           await saveChat(
             edChatId,
@@ -989,16 +1239,6 @@ export function useEditorStep(deps: EditorStepDeps) {
               name: curDsl?.name || 'AiGenFile',
               source: parsed.code
             });
-
-            // 返回数组代表解析错误，反馈给模型重试
-            if (Array.isArray(blockDsl)) {
-              const errorList = blockDsl
-                .map((e: unknown) => `- ${String(e)}`)
-                .join('\n');
-              ctx.nextPrompt = `O: Vue 代码解析失败\n错误信息:\n${errorList}\n\n请根据上述错误修改代码。常见限制：不支持顶层 const x = null、不支持 NullLiteral 等。请改用 ref()、reactive()、computed() 或函数声明。`;
-              ti.resultSummary = `解析错误 (${blockDsl.length} 项)，等待重试`;
-              continue;
-            }
 
             const outcome = await approveAndApply({
               ti,
@@ -1047,7 +1287,6 @@ export function useEditorStep(deps: EditorStepDeps) {
         ) {
           ti.type = 'diff';
           ti.content = fullContent;
-          ti.resultSummary = `Diff 已应用: ${parsed.patches.length} 处修改`;
 
           await saveChat(
             edChatId,
@@ -1087,7 +1326,7 @@ export function useEditorStep(deps: EditorStepDeps) {
                 ctx.nextPrompt = `O: diff 执行失败\n错误: SEARCH 块匹配到 ${count} 处\n\n当前文件源码:\n\`\`\`vue\n${originalVue}\n\`\`\`\n\n请提供更具体的上下文，确保 SEARCH 块在当前文件中是唯一的。`;
                 throw new Error('SEARCH_DUPLICATE');
               }
-              modifiedVue = modifiedVue.replace(search, replace);
+              modifiedVue = modifiedVue.replace(search, () => replace);
             }
 
             const newDsl = await engine.service.parseVue(projectDsl as any, {
@@ -1197,7 +1436,8 @@ export function useEditorStep(deps: EditorStepDeps) {
     }
 
     // 超过 MAX_TURNS
-    const maxTurnsError = Messages.maxTurnsReached(MAX_TURNS).text;
+    const maxTurnsError =
+      slot.verification?.errors[0] || Messages.maxTurnsReached(MAX_TURNS).text;
     slot.error = maxTurnsError;
     slot.done = true;
     return errResult(maxTurnsError, totalTokens, stepStart);
