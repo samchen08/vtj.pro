@@ -54,6 +54,8 @@ export interface PlanStep {
   toolName?: string;
   /** Architect 已确认的工具位置参数；动态值使用 StepResultRef */
   parameters?: unknown[];
+  /** 保存后必须出现在源码中的稳定标记 */
+  verify?: string[];
   /** 步骤依赖（服务端 HarnessPlan 协议字段，透传保留） */
   dependsOn?: string[];
 }
@@ -86,6 +88,7 @@ export interface StepMeta {
   target?: string;
   toolName?: string;
   parameters?: unknown[];
+  verify?: string[];
 }
 
 export type ToolDirectMode = 'off' | 'shadow' | 'on';
@@ -144,13 +147,17 @@ export interface EditorStepResult {
   duration?: number;
   /** 取消时产生的未完成槽位标记（断点恢复时定位用） */
   aborted?: boolean;
-  /** 代码应用后的运行时验证结果 */
+  /** 当前步骤最后一次检查的结果，技术细节仅供详情、回放和审计使用。 */
   verification?: VerificationResult;
 }
 
 export interface VerificationResult {
   passed: boolean;
-  stage: 'runtime';
+  stage: 'runtime' | 'source' | 'api' | 'preview';
+  /** 写入步骤内确实执行过且通过了 refresh，供评测识别。 */
+  runtimePassed?: boolean;
+  /** 由执行器记录的实测范围，不包含源码和原始响应。 */
+  evidence?: string;
   errors: string[];
   duration: number;
 }
@@ -261,6 +268,7 @@ export interface ExportedStep {
   type: string;
   status: 'failed' | 'completed' | 'executing';
   error: string | null;
+  verification?: VerificationResult;
   turns: ExportedTurn[];
 }
 

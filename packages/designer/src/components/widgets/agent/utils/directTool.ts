@@ -292,9 +292,9 @@ export function isSameToolCall(
   action: string,
   parameters: unknown[]
 ): boolean {
-  return (
-    planned.action === action &&
-    JSON.stringify(stableJson(planned.parameters)) ===
-      JSON.stringify(stableJson(parameters))
-  );
+  return planned.action === action && sameJson(planned.parameters, parameters);
+}
+
+export function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(stableJson(a)) === JSON.stringify(stableJson(b));
 }

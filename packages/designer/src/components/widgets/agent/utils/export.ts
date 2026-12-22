@@ -57,6 +57,7 @@ export function exportConversation(
                 ? 'completed'
                 : 'executing',
             error: step.error || null,
+            verification: step.verification,
             turns: (step.turns || []).map((turn): ExportedTurn => {
               const t: ExportedTurn = {
                 turn: turn.turn,

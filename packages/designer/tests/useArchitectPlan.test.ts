@@ -101,6 +101,97 @@ function planStreamResult(): StreamCompletionResult {
 }
 
 describe('useArchitectPlan.executeArchitectPlan', () => {
+  it('合并写入后的例行刷新并重定向依赖，存储、执行与回放计划一致', async () => {
+    const original = {
+      intent: '创建两个页面',
+      safety: 'write',
+      steps: [
+        { id: 'a', type: 'code', description: '生成内容' },
+        {
+          id: 'f',
+          type: 'tool_call',
+          toolName: 'refresh',
+          description: '刷新',
+          dependsOn: ['a'],
+          parameters: []
+        },
+        {
+          id: 'g',
+          type: 'tool_call',
+          toolName: 'refresh',
+          description: '再次刷新',
+          dependsOn: ['f'],
+          parameters: []
+        },
+        { id: 'b', type: 'diff', description: '调整内容', dependsOn: ['g'] },
+        {
+          id: 'check',
+          type: 'tool_call',
+          toolName: 'getPreviewValidation',
+          description: '检查特定布局',
+          parameters: [{}]
+        },
+        {
+          id: 'f2',
+          type: 'tool_call',
+          toolName: 'refresh',
+          description: '刷新',
+          dependsOn: ['b', 'check'],
+          parameters: []
+        },
+        {
+          id: 'next',
+          type: 'tool_call',
+          toolName: 'createPage',
+          description: '新建页面',
+          dependsOn: ['f2'],
+          parameters: [{}]
+        },
+        {
+          id: 'standalone',
+          type: 'tool_call',
+          toolName: 'refresh',
+          description: '刷新新文件',
+          parameters: []
+        }
+      ]
+    };
+    const deps = createDeps({
+      streamCompletion: vi.fn(async (_topic, chat, onChunk) => {
+        onChunk(chat === 'chat' ? JSON.stringify(original) : '已生成。');
+        return planStreamResult();
+      })
+    });
+    const round = createRound();
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      '消息',
+      round
+    );
+    const steps = round.architectPlan!.steps;
+    expect(steps.map((s) => s.id)).toEqual([
+      'a',
+      'b',
+      'check',
+      'next',
+      'standalone'
+    ]);
+    expect(steps[1].dependsOn).toEqual(['a']);
+    expect(steps[3].dependsOn).toEqual(['b', 'check']);
+    expect(deps.executeEditorStep).toHaveBeenCalledTimes(5);
+    const saved = deps.callLog.find(([name]) => name === 'saveChat')![1];
+    expect(JSON.parse(saved.content)).toEqual(round.architectPlan);
+    expect(JSON.parse(saved.toolContent).architectRecords[0].content).toContain(
+      '再次刷新'
+    );
+    expect(deps.saveTrace.mock.calls[0][0].planJson).toEqual(
+      round.architectPlan
+    );
+  });
+
   it('exits early without any API call when already canceled', async () => {
     const controller = new AbortController();
     controller.abort();

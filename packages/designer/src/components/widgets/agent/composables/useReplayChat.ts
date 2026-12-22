@@ -52,7 +52,8 @@ function parseStepFromPrompt(chat: ChatRecord, stepIdx: number): PlanStep {
       description: meta.description || '',
       target: meta.target || undefined,
       toolName: meta.toolName || undefined,
-      parameters: meta.parameters
+      parameters: meta.parameters,
+      verify: meta.verify
     };
   }
 
@@ -105,6 +106,7 @@ interface ReplayToolInfo {
   error?: string;
   duration?: number;
   resultSummary?: string;
+  verification?: EditorStepResult['verification'];
   approval?: EditorTurn['approval'];
 }
 
@@ -131,6 +133,7 @@ function parseToolInfo(chat: ChatRecord): ReplayToolInfo {
       if (parsed.error) info.error = parsed.error;
       if (typeof parsed.duration === 'number') info.duration = parsed.duration;
       if (parsed.resultSummary) info.resultSummary = parsed.resultSummary;
+      if (parsed.verification) info.verification = parsed.verification;
       if (parsed.approval) info.approval = parsed.approval;
       info.direct = parsed.direct?.mode === 'on';
     } catch {
@@ -199,7 +202,9 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
     const turns: EditorTurn[] = group.map((chat) => {
       const toolInfo = parseToolInfo(chat);
       const parsedOutput = parseOutput(chat.content || '');
-      const hasToolContent = !!toolInfo.action;
+      const hasToolContent =
+        !!toolInfo.action &&
+        !['applyVue', 'applyDiff'].includes(toolInfo.action);
       const turnType = inferTurnType(chat, hasToolContent);
 
       const turn: EditorTurn = {
@@ -213,15 +218,15 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
         dsl: parseDsl(chat.dsl)
       };
       turn.resultSummary =
-        toolInfo.resultSummary ||
-        (turnType === 'vue_code'
-          ? 'Vue → DSL 已应用'
-          : turnType === 'diff'
-            ? 'Diff 已应用'
-            : undefined);
+        [
+          toolInfo.verification?.evidence,
+          toolInfo.verification?.errors?.join('\n')
+        ]
+          .filter(Boolean)
+          .join('\n') || toolInfo.resultSummary;
       turn.approval = toolInfo.approval;
 
-      if (toolInfo.action) {
+      if (hasToolContent && toolInfo.action) {
         turn.toolAction = toolInfo.action;
         turn.toolParams =
           toolInfo.parameters ||
@@ -258,6 +263,7 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
     // 拼接所有 attempt 的 reasoning
     const allReasoning = group.map((c) => c.reasoning || '').join('');
     const latestChat = group[group.length - 1];
+    const verification = parseToolInfo(latestChat).verification;
     // 中断/取消的步骤标记 aborted 槽位（与执行期 cancelResult 语义一致），
     // 供刷新后断点恢复定位（resumeEditorPlan 依赖 last?.aborted）
     const aborted = latestChat?.status === 'Canceled';
@@ -267,10 +273,13 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
       step,
       content: latestChat?.content || '',
       reasoning: allReasoning,
+      verification,
       error:
-        latestChat?.status && latestChat.status !== 'Success'
-          ? latestChat.message || Messages.replayStepFailed.text
-          : null,
+        verification?.passed === false
+          ? verification.errors.join('\n')
+          : latestChat?.status && latestChat.status !== 'Success'
+            ? latestChat.message || Messages.replayStepFailed.text
+            : null,
       done: true,
       aborted: aborted || undefined,
       turns,

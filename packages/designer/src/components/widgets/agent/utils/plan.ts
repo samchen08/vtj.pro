@@ -8,9 +8,11 @@
 import type { ToolRegistry } from '../../../../framework';
 import type {
   PlanResult,
+  PlanStep,
   PlanningContextRequest,
   StepResultRef
 } from '../types/agent';
+import { apiInputError, apiInputs } from './verification';
 import { extractJsonObject } from './json';
 import { isStepResultRef, validatePlannedToolParameters } from './directTool';
 
@@ -107,6 +109,45 @@ function normalizePlan(plan: any, registry?: ToolRegistry): PlanResult {
   };
 }
 
+/**
+ * 写入步骤返回前已经刷新并完成检查。合并旧计划中对同一文件的例行刷新，
+ * 保留独立刷新、被取值的步骤，以及切换文件或其他写入后的刷新。
+ * 只处理已通过校验的新计划，历史会话继续使用当时保存的步骤编号。
+ */
+export function mergeWriteRefresh(plan: PlanResult): PlanResult {
+  const consumers = new Set(
+    plan.steps.flatMap((step) =>
+      collectStepRefs(step.parameters).map((ref) => ref.$ref.stepId)
+    )
+  );
+  const aliases = new Map<string, string[]>();
+  const steps: PlanStep[] = [];
+  let write: PlanStep | undefined;
+  for (const step of plan.steps) {
+    const dependsOn = step.dependsOn && [
+      ...new Set(step.dependsOn.flatMap((id) => aliases.get(id) || [id]))
+    ];
+    if (
+      write &&
+      step.type === 'tool_call' &&
+      step.toolName === 'refresh' &&
+      !step.parameters?.length &&
+      !consumers.has(step.id) &&
+      (!step.target || step.target === write.target)
+    ) {
+      aliases.set(step.id, [...new Set([write.id, ...(dependsOn || [])])]);
+      continue;
+    }
+    steps.push(dependsOn ? { ...step, dependsOn } : step);
+    if (step.type === 'diff' || step.type === 'vue_code') {
+      write = step;
+    } else if (step.type !== 'tool_call' || !step.toolName?.startsWith('get')) {
+      write = undefined;
+    }
+  }
+  return aliases.size ? { ...plan, steps } : plan;
+}
+
 export function validatePlan(
   plan: PlanResult,
   registry?: ToolRegistry
@@ -158,6 +199,23 @@ export function validatePlan(
       issues.push({ path: `${path}.target`, message: '不能使用模板占位符' });
     }
 
+    if (
+      step.verify !== undefined &&
+      ((!['diff', 'vue_code'].includes(step.type) &&
+        step.toolName !== 'setApi') ||
+        !Array.isArray(step.verify) ||
+        step.verify.length > 12 ||
+        step.verify.some(
+          (v) => typeof v !== 'string' || !v.trim() || v.length > 120
+        ))
+    ) {
+      issues.push({
+        path: `${path}.verify`,
+        message:
+          '仅代码或 setApi 步骤可指定 verify，最多 12 个非空源码标记，每个不超过 120 字'
+      });
+    }
+
     if (step.type === 'tool_call') {
       if (typeof step.toolName !== 'string' || !step.toolName.trim()) {
         issues.push({ path: `${path}.toolName`, message: '不能为空' });
@@ -201,6 +259,13 @@ export function validatePlan(
           path: `${path}.parameters`,
           message: `参数不符合工具定义（${step.toolName}）；实际：${JSON.stringify(step.parameters)}；期望：${JSON.stringify(tool.parameters)}`
         });
+      }
+      if (Array.isArray(step.parameters)) {
+        const issue = apiInputError(
+          step,
+          apiInputs(step.toolName, step.parameters)
+        );
+        if (issue) issues.push({ path: `${path}.parameters`, message: issue });
       }
       for (const ref of collectStepRefs(step.parameters)) {
         if (!step.dependsOn?.includes(ref.$ref.stepId)) {

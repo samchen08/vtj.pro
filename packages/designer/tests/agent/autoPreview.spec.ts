@@ -1,0 +1,185 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Vue from 'vue';
+import { ElButton } from 'element-plus';
+import { ContextMode, createRenderer } from '@vtj/renderer';
+import type { BlockSchema } from '@vtj/core';
+import { executeTool } from '../../src/components/widgets/agent/utils/toolExecutor';
+import type { Engine } from '../../src/framework';
+import {
+  inspectPreview,
+  previewTargets
+} from '../../src/components/widgets/agent/utils/autoPreview';
+
+const block: BlockSchema = {
+  id: 'sample',
+  name: 'SamplePage',
+  nodes: [
+    {
+      id: 'main',
+      name: 'section',
+      children: [
+        { id: 'title', name: 'h1', children: '订单列表' },
+        { id: 'action', name: 'ElButton', children: '添加订单' },
+        {
+          id: 'later',
+          name: 'p',
+          children: '已添加',
+          directives: [
+            { name: 'vIf', value: { type: 'JSExpression', value: 'false' } }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+function createEngine() {
+  return {
+    project: { value: {} },
+    current: { value: { id: block.id } },
+    simulator: {
+      contentWindow: window,
+      rendered: { value: Symbol() },
+      renderer: { context: { __id: block.id, __refs: {} } }
+    }
+  } as unknown as Engine;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  document.body.innerHTML = '';
+});
+
+describe('系统预览验收', () => {
+  it('使用 VTJ Design 模式渲染并核对标题和 ElButton，跳过条件分支且不触发点击', async () => {
+    const engine = createEngine();
+    const { renderer, context } = createRenderer({
+      Vue,
+      window,
+      mode: ContextMode.Design,
+      dsl: block,
+      components: { ElButton }
+    });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const app = Vue.createApp({
+      render: () => Vue.h(Vue.Suspense, [Vue.h(renderer)])
+    });
+    app.mount(root);
+    try {
+      await vi.waitFor(() => expect(root.querySelector('button')).toBeTruthy());
+      engine.simulator.renderer!.context = context;
+      const click = vi.fn();
+      root.querySelector('button')!.addEventListener('click', click);
+      // jsdom 没有布局引擎，只模拟尺寸，节点及标识来自真实渲染器。
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 100, 30)
+      );
+      expect(previewTargets(block).required.map((n) => n.name)).toEqual([
+        'h1',
+        'ElButton'
+      ]);
+      expect(root.querySelector('[data-vtj="title"]')?.textContent).toBe(
+        '订单列表'
+      );
+      expect(root.querySelector('[data-vtj="later"]')).toBeNull();
+      const result = await inspectPreview(engine, block, Symbol());
+      expect(result.status).toBe('passed');
+      expect(result.message).toContain('2 项');
+      expect(result.message).not.toContain('订单列表');
+      expect(click).not.toHaveBeenCalled();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('等待当前文件的挂载完成，隐藏节点和其他页面内容不能替代目标', async () => {
+    vi.useFakeTimers();
+    const engine = createEngine();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 30)
+    );
+    document.body.innerHTML =
+      '<h1 data-vtj="title">订单列表</h1><button data-vtj="foreign">添加订单</button>';
+    const pending = inspectPreview(engine, block, Symbol());
+    await vi.advanceTimersByTimeAsync(200);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button data-vtj="action">添加订单</button>'
+    );
+    await vi.runAllTimersAsync();
+    expect((await pending).status).toBe('passed');
+    document.querySelector<HTMLElement>('[data-vtj="action"]')!.style.display =
+      'none';
+    const hidden = inspectPreview(engine, block, Symbol());
+    await vi.runAllTimersAsync();
+    expect((await hidden).status).toBe('mismatch');
+  });
+
+  it('不强制显示显式隐藏的节点或子树', () => {
+    const targets = previewTargets({
+      ...block,
+      nodes: [
+        { id: 'hidden', name: 'input', props: { type: 'hidden' } },
+        {
+          id: 'sub',
+          name: 'section',
+          props: {
+            style: { type: 'JSExpression', value: "({display:'none'})" }
+          },
+          children: [{ id: 'a', name: 'h3', children: '隐藏' }]
+        },
+        { id: 'show', name: 'button', children: '提交' }
+      ]
+    });
+    expect([...targets.ids]).toEqual(['show']);
+    expect(targets.required).toHaveLength(1);
+  });
+
+  it('独立刷新也利用同一次渲染检查实际页面', async () => {
+    const engine = createEngine();
+    const execute = vi.fn(async () => {
+      engine.simulator.rendered.value = Symbol();
+      document.body.innerHTML =
+        '<h1 data-vtj="title">订单列表</h1><button data-vtj="action">添加订单</button>';
+      return true;
+    });
+    Object.assign(engine, {
+      toolRegistry: { execute },
+      current: { value: { id: block.id, toDsl: () => block } }
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 30)
+    );
+    const result = await executeTool(engine, 'refresh', [], 1000, undefined, {
+      id: 'check',
+      type: 'tool_call',
+      toolName: 'refresh',
+      description: '刷新预览'
+    });
+    expect(result.verification).toMatchObject({
+      stage: 'preview',
+      passed: true,
+      runtimePassed: true
+    });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it('切换文件或取消后不再继续核对', async () => {
+    vi.useFakeTimers();
+    const engine = createEngine();
+    const previous = engine.simulator.rendered.value;
+    const controller = new AbortController();
+    const check = expect(
+      inspectPreview(engine, block, previous, controller.signal)
+    ).rejects.toThrow('Aborted');
+    controller.abort();
+    await vi.runAllTimersAsync();
+    await check;
+    engine.current.value = null;
+    expect((await inspectPreview(engine, block, previous)).status).toBe(
+      'unavailable'
+    );
+  });
+});
