@@ -2,12 +2,13 @@ import type { BlockSchema, NodeSchema } from '@vtj/core';
 import { HTML_TAGS } from '@vtj/renderer';
 import { delay } from '@vtj/utils';
 import type { Engine } from '../../../../framework';
+import { visualError, type VisualCheck } from './styleVerification';
 import {
   isVisible,
   normalizeText
 } from '../../../../managers/built-in/previewValidation';
 
-type Target = { id: string; name: string; text: string };
+type Target = { id: string; name: string; text: string; visual?: VisualCheck };
 type Observation = {
   status: 'passed' | 'mismatch' | 'unavailable';
   message: string;
@@ -36,7 +37,7 @@ function intentionallyHidden({ name, props, invisible }: NodeSchema) {
 
 // 只断言从 DSL 可以确定的可见内容。条件分支、循环和自定义插槽按实际渲染观察，
 // 不要求隐藏分支、延迟挂载的弹窗等同时出现。
-export function previewTargets(block: BlockSchema) {
+export function previewTargets(block: BlockSchema, checks: VisualCheck[] = []) {
   const ids = new Set<string>();
   const required: Target[] = [];
   function visit(nodes: NodeSchema[], stable: boolean) {
@@ -63,6 +64,13 @@ export function previewTargets(block: BlockSchema) {
         const text =
           typeof children === 'string' ? normalizeText(children) : '';
         if (text || controls.has(name)) required.push({ id, name, text });
+        if (native && checks.length && typeof node.props?.class === 'string') {
+          const classes = node.props.class.split(/\s+/);
+          for (const visual of checks) {
+            if (classes.includes(visual.name))
+              required.push({ id, name, text: '', visual });
+          }
+        }
       }
       if (Array.isArray(children)) visit(children, fixed && native);
     }
@@ -73,7 +81,7 @@ export function previewTargets(block: BlockSchema) {
 
 // 纠错后节点 ID 可能重建。以组件类型、文字和个数保留首次验收目标。
 export function retainsTargets(original: Target[], next: Target[]) {
-  const key = (t: Target) => JSON.stringify([t.name, t.text]);
+  const key = (t: Target) => JSON.stringify([t.name, t.text, t.visual]);
   const counts = new Map<string, number>();
   for (const t of next) counts.set(key(t), (counts.get(key(t)) || 0) + 1);
   return original.every((t) => {
@@ -110,12 +118,20 @@ function inspectRendered(
       add(id, item?.$el || item);
     }
   }
+  let styled = 0;
   for (const target of targets.required) {
     const el = visible.get(target.id);
-    const label = `${target.name}（${target.id}）`;
+    const label = target.visual
+      ? '.' + target.visual.name
+      : `${target.name}（${target.id}）`;
     if (!el) return { status: 'mismatch', message: `${label} 未显示` };
     if (HTML_TAGS.includes(target.name) && el.localName !== target.name) {
       return { status: 'mismatch', message: `${label} 渲染为其他元素` };
+    }
+    if (target.visual) {
+      const issue = visualError(el, target.visual);
+      if (issue) return { status: 'mismatch', message: `${label} ${issue}` };
+      styled++;
     }
     if (
       target.text &&
@@ -131,7 +147,9 @@ function inspectRendered(
     return { status: 'mismatch', message: '预览中未找到当前文件的可见节点' };
   return {
     status: 'passed',
-    message: `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length} 项静态文字或控件`
+    message:
+      `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length - styled} 项静态文字或控件` +
+      (styled ? `，${styled} 项计算样式` : '')
   };
 }
 
@@ -140,11 +158,12 @@ export async function inspectPreview(
   engine: Engine,
   expected: BlockSchema,
   previous: symbol | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  checks: VisualCheck[] = []
 ): Promise<Observation> {
   const simulator = engine.simulator;
   const project = engine.project.value;
-  const targets = previewTargets(expected);
+  const targets = previewTargets(expected, checks);
   const unavailable = (message: string): Observation => ({
     status: 'unavailable',
     message

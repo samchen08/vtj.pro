@@ -2,19 +2,29 @@
   <section v-if="text || error" class="summary-message">
     <div class="summary-head">
       <span class="assistant-avatar">AI</span>
-      <strong>任务总结</strong>
-      <span v-if="error" class="summary-error">生成失败</span>
+      <strong>{{ previewFailed ? '最终预览' : '任务总结' }}</strong>
+      <ElButton
+        v-if="retryable && recheck && !error"
+        link
+        type="primary"
+        size="small"
+        @click="$emit('retry')"
+        >重新验收并修复</ElButton
+      >
+      <span v-if="error" class="summary-error">{{
+        previewFailed ? '未通过' : '生成失败'
+      }}</span>
     </div>
     <div class="assistant-content">
       <div v-if="error" class="error-block">
-        <span>总结生成失败：{{ error }}</span>
+        <span>{{ previewFailed ? error : '总结生成失败：' + error }}</span>
         <ElButton
           v-if="retryable"
           link
           type="primary"
           size="small"
           @click="$emit('retry')">
-          重新生成
+          {{ previewFailed ? '重新验证' : '重新生成' }}
         </ElButton>
       </div>
       <details
@@ -58,12 +68,14 @@
     code: boolean;
     detailsCommand: number;
     retryable: boolean;
+    recheck?: boolean;
   }>();
   defineEmits<{
     view: [source: string, language: string];
     retry: [];
   }>();
 
+  const previewFailed = computed(() => props.error?.startsWith('最终预览失败'));
   const summary = computed(() => splitSummary(props.text));
   const details = computed(() =>
     [...(props.checks || []), summary.value.technical]

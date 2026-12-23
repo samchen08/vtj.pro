@@ -1,4 +1,7 @@
 import { ref } from 'vue';
+import { ConfigError } from '@vtj/renderer';
+import type { ApiSchema, GlobalConfig } from '@vtj/core';
+import type { ToolParameter } from '../../src/framework';
 import type { NodeSchema } from '@vtj/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useEditorStep } from '../../src/components/widgets/agent/composables/useEditorStep';
@@ -37,11 +40,14 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
   };
   const project = {
     getPages: () => [],
-    apis: [],
+    apis: [] as ApiSchema[],
+    globals: {} as GlobalConfig,
     blocks: [],
     toDsl: () => ({})
   };
-  const execute = vi.fn(async () => true);
+  const execute = vi.fn(
+    async (_action: string, _params: unknown[]): Promise<unknown> => true
+  );
   const engine = {
     current: { value: current },
     simulator: {
@@ -59,7 +65,10 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
       current.source = dsl.source;
       return true;
     }),
-    toolRegistry: { get: () => ({ parameters: [] }), execute }
+    toolRegistry: {
+      get: () => ({ parameters: [] as ToolParameter[] }),
+      execute
+    }
   };
   const saveChat = vi.fn(async (_body: any) => true);
   const requestApproval = vi.fn(async () => true);
@@ -97,6 +106,113 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
   };
 }
 
+it('审批期间出现同名文件时，实际调用前阻止重复写入', async () => {
+  const { engine, run, requestApproval, execute } = setup([]);
+  engine.toolRegistry.get = () => ({
+    parameters: [{ name: 'block', type: 'object', required: true }]
+  });
+  requestApproval.mockImplementationOnce(async () => {
+    Object.assign(engine.project.value, {
+      blocks: [{ name: 'PostCard', id: 'original' }]
+    });
+    return true;
+  });
+  const result = await run({
+    id: 's',
+    type: 'tool_call',
+    toolName: 'createBlock',
+    parameters: [{ name: 'PostCard' }],
+    description: '新建卡片'
+  });
+  expect(result.error).toContain('original');
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it('模型调用写入工具失败时保留原始错误，不再重复执行', async () => {
+  const params = [{ name: 'Splash' }];
+  const { execute, run, streamCompletion, saveChat } = setup(
+    [JSON.stringify({ action: 'createPage', parameters: params })],
+    'off'
+  );
+  execute.mockRejectedValueOnce(new Error('页面已经存在'));
+  const result = await run({
+    id: 's',
+    type: 'tool_call',
+    toolName: 'createPage',
+    parameters: params,
+    description: '创建启动页'
+  });
+  expect(result.error).toContain('已经存在');
+  expect(execute).toHaveBeenCalledOnce();
+  expect(streamCompletion).toHaveBeenCalledOnce();
+  expect(saveChat.mock.calls.map(([call]) => call.status)).toEqual([
+    'Pending',
+    'Error'
+  ]);
+});
+
+it('工具直调失败以 Error 落库，执行前不能先标成功', async () => {
+  const { engine, run, execute, saveChat, slots } = setup([]);
+  engine.toolRegistry.get = () => ({
+    parameters: [{ name: 'page', type: 'object', required: true }]
+  });
+  execute.mockRejectedValueOnce(new Error('页面名称【Splash】已经存在'));
+  const result = await run({
+    id: 's',
+    type: 'tool_call',
+    toolName: 'createPage',
+    parameters: [{ name: 'Splash' }],
+    description: '创建启动页'
+  });
+  expect(result.error).toContain('已经存在');
+  expect(slots[0].error).toBe(result.error);
+  expect(saveChat.mock.calls.map(([body]) => body.status)).toEqual([
+    'Pending',
+    'Error'
+  ]);
+  expect(saveChat.mock.calls[1][0].message).toBe(result.error);
+  expect(JSON.parse(saveChat.mock.calls[1][0].toolContent).success).toBe(false);
+});
+
+it('页面引用区块缺必填参数，反馈重试且审批前不写入', async () => {
+  const source = [
+    '```vue',
+    '<template><PostCard :avatar="url" /></template>',
+    '```'
+  ].join('\n');
+  const { engine, run, slots, requestApproval } = setup([source, source]);
+  const block = {
+    id: 'card',
+    name: 'PostCard',
+    props: [{ name: 'post', required: true }]
+  };
+  Object.assign(engine.project.value, {
+    getBlock: () => block,
+    blocks: [block]
+  });
+  engine.service.getFile.mockResolvedValue(block as any);
+  engine.service.parseVue.mockResolvedValue({
+    id: 'page',
+    nodes: [
+      {
+        name: 'PostCard',
+        from: { type: 'Schema', id: 'card' },
+        props: { avatar: 'a' }
+      }
+    ]
+  });
+  const result = await run({
+    id: 's',
+    type: 'vue_code',
+    description: '生成社区页面'
+  });
+  expect(slots[0].turns[0].prompt).toContain('"required":["post"]');
+  expect(slots[0].turns[1].prompt).toContain('缺少必填属性 post');
+  expect(result.error).toContain('PostCard');
+  expect(requestApproval).not.toHaveBeenCalled();
+  expect(engine.applyAI).not.toHaveBeenCalled();
+});
+
 const edit: PlanStep = {
   id: 's1',
   type: 'diff',
@@ -132,6 +248,91 @@ function simulate(outputs: string[], texts: string[]) {
 }
 
 describe('Editor 验证链', () => {
+  it('转换保留样式但保存后丢失时不能报告成功', async () => {
+    const source = '<style>.gpu__face {background:red}</style>';
+    const { engine, run, slots } = setup([patch('<div>旧</div>', source)]);
+    engine.applyAI.mockImplementationOnce(async () => {
+      engine.current.value.source =
+        '<style>.dim .gpu__face {background:red}</style>';
+      return true;
+    });
+    const result = await run({ ...edit, verify: ['.gpu__face'] });
+    expect(result.error).toContain('读回源码缺少样式');
+    expect(slots[0].verification?.passed).toBe(false);
+  });
+
+  it('自动预览检查静态装饰节点，第一次背景透明时要求修复', async () => {
+    vi.useFakeTimers();
+    const first = '<style>.gpu__face {background:red}</style>';
+    const next = '<style>.gpu__face {background:blue}</style>';
+    const { engine, execute, run, slots } = setup([
+      patch('<div>旧</div>', first),
+      patch(first, next)
+    ]);
+    const current = engine.current.value;
+    current.nodes = [{ id: 'gpu', name: 'div', props: { class: 'gpu__face' } }];
+    engine.service.parseVue.mockImplementation(async (_p, dsl) => ({
+      ...dsl,
+      nodes: current.nodes
+    }));
+    execute.mockImplementation(async () => {
+      engine.simulator.rendered.value = Symbol();
+      const el = document.createElement('div');
+      el.dataset.vtj = 'gpu';
+      el.className = 'gpu__face';
+      el.getBoundingClientRect = () => new DOMRect(0, 0, 30, 20);
+      if (current.source === next) el.style.background = 'blue';
+      document.body.replaceChildren(el);
+      return true;
+    });
+    const pending = run({ ...edit, verify: ['.gpu__face'] });
+    await vi.runAllTimersAsync();
+    expect((await pending).error).toBeNull();
+    expect(slots[0].turns[1].prompt).toContain('背景透明');
+    expect(slots[0].verification?.evidence).toContain('1 项计算样式');
+    expect(engine.applyAI).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['diff', 'vue_code'] as const)(
+    '%s 无 verify 也拦截转换丢失，补丁变化但同一规则反复丢失只重试一次',
+    async (type) => {
+      const outputs = ['red', 'blue'].map((color) => {
+        const code = `<template><div class="gpu__face"/></template>
+          <style>.gpu__face { background: ${color} }</style>`;
+        return type === 'diff'
+          ? patch('<div>旧</div>', code)
+          : ['```vue', code, '```'].join('\n');
+      });
+      const { engine, run, slots, requestApproval, streamCompletion } =
+        setup(outputs);
+      engine.service.parseVue.mockResolvedValue({
+        id: 'page',
+        source: '<style>.is-dim .gpu__face {background:gray}</style>'
+      });
+      const result = await run({ ...edit, type, verify: [] });
+      expect(result.error).toContain('停止自动重试');
+      expect(slots[0].turns[1].prompt).toContain('.gpu__face');
+      expect(slots[0].turns[1].prompt).toContain('转换');
+      expect(slots[0].verification?.passed).toBe(false);
+      expect(streamCompletion).toHaveBeenCalledTimes(2);
+      expect(requestApproval).not.toHaveBeenCalled();
+      expect(engine.applyAI).not.toHaveBeenCalled();
+    }
+  );
+
+  it('修复轮不能删除上次在转换时丢失的基础规则绕过检查', async () => {
+    const base = '<style>.gpu__face { background:red; }</style>';
+    const dim = '<style>.is-dim .gpu__face { background:gray; }</style>';
+    const { engine, run } = setup([
+      patch('<div>旧</div>', base),
+      patch('<div>旧</div>', dim)
+    ]);
+    engine.service.parseVue.mockResolvedValue({ id: 'page', source: dim });
+    const result = await run({ ...edit, verify: ['.gpu__face'] });
+    expect(result.error).toContain('.gpu__face');
+    expect(engine.applyAI).not.toHaveBeenCalled();
+  });
+
   it.each(['diff', 'vue_code'] as const)(
     '未规划任何检查时 %s 自动核对预览，只刷新一次',
     async (type) => {
@@ -393,6 +594,371 @@ describe('Editor 验证链', () => {
       expect(result.error).toContain('预览不匹配');
       expect(slots[0].verification?.passed).toBe(false);
       expect(streamCompletion).toHaveBeenCalledTimes(mode === 'on' ? 0 : 1);
+    }
+  );
+});
+
+describe('运行时错误归因与恢复', () => {
+  const name = 'getSalesChart';
+  const bad = '(req) => { return { data: { series: [] } }';
+  const fixed = bad + ' }';
+  const mockTemplate = { type: 'JSFunction' as const, value: fixed };
+  const update = { name, mockTemplate };
+  const tool = (action: string, ...parameters: unknown[]) =>
+    JSON.stringify({ action, parameters });
+  const vue = '```vue\n<template><h1>新</h1></template>\n```';
+  const code = { ...edit, type: 'vue_code' as const };
+  function brokenChart(outputs = [tool('setApi', update)]) {
+    const context = simulate([vue, ...outputs], ['新']);
+    const { engine, execute } = context;
+    const api: ApiSchema = {
+      id: 'api-1',
+      name,
+      url: '/chart',
+      mock: true,
+      label: '销售',
+      mockTemplate: { ...mockTemplate, value: bad }
+    };
+    engine.project.value.apis.push(api);
+    const error = new ConfigError(
+      new SyntaxError("Unexpected token ')'"),
+      {
+        source: 'api',
+        name,
+        field: 'mockTemplate.value'
+      },
+      bad
+    );
+    execute
+      .mockResolvedValueOnce(error)
+      .mockImplementationOnce(async (_, [input]) => Object.assign(api, input));
+    return { ...context, api, error };
+  }
+
+  it('修复报错的接口并恢复原 Vue 步骤的读回、预览和审计', async () => {
+    const { run, slots, api, execute, requestApproval, engine, saveChat } =
+      brokenChart();
+    const result = await run(code);
+    expect(result.error).toBeNull();
+    expect(execute.mock.calls.map(([name]) => name)).toEqual([
+      'refresh',
+      'setApi',
+      'refresh'
+    ]);
+    expect(requestApproval).toHaveBeenCalledTimes(2);
+    expect(slots[0].turns[1].prompt).toContain(
+      'getSalesChart.mockTemplate.value'
+    );
+    expect(slots[0].turns[1].approval?.action).toBe('setApi');
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(engine.service.getFile).toHaveBeenCalledOnce();
+    expect(api).toMatchObject({
+      ...update,
+      id: 'api-1',
+      label: '销售',
+      url: '/chart',
+      mock: true
+    });
+    expect(slots[0].verification).toMatchObject({
+      stage: 'preview',
+      runtimePassed: true,
+      passed: true
+    });
+    expect(
+      JSON.parse(saveChat.mock.calls.at(-1)![0].toolContent)
+    ).toMatchObject({
+      action: 'setApi',
+      verification: { stage: 'preview', passed: true }
+    });
+  });
+
+  it.each([
+    tool('setApi', { ...update, name: 'other' }),
+    tool('setApi', { ...update, url: '/other' }),
+    tool('setApi', { ...update, mock: false }),
+    tool('setApis', [update]),
+    tool('setApi', update, update),
+    tool('setGlobalStore', '() => ({})'),
+    tool('setApi', {
+      ...update,
+      mockTemplate: { ...mockTemplate, value: '() => {' }
+    }),
+    vue
+  ])('配置修复不能改写其他字段或组件 %s', async (output) => {
+    const { run, execute, requestApproval, engine } = brokenChart([
+      output,
+      output
+    ]);
+    expect((await run(code)).error).toContain('只能通过 setApi');
+    expect(execute).toHaveBeenCalledOnce();
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+  });
+
+  it('拒绝审批或审批期间配置被编辑时不执行写入', async () => {
+    for (const allow of [true, false]) {
+      const { run, execute, requestApproval, api } = brokenChart();
+      requestApproval
+        .mockResolvedValueOnce(true)
+        .mockImplementationOnce(async () => {
+          if (allow) api.label = '手动修改';
+          return allow;
+        });
+      expect((await run(code)).error).toBeTruthy();
+      expect(execute).toHaveBeenCalledOnce();
+      expect(api.mockTemplate?.value).toBe(bad);
+    }
+  });
+
+  it.each(['on', 'off'] as const)(
+    '独立刷新也可定向修复全局配置（%s）',
+    async (mode) => {
+      const outputs = [tool('setGlobalBeforeEach', fixed)];
+      if (mode === 'off') outputs.unshift(tool('refresh'));
+      const { run, engine, execute, slots } = setup(outputs, mode);
+      const globals = engine.project.value.globals;
+      globals.beforeEach = { ...mockTemplate, value: bad };
+      execute
+        .mockResolvedValueOnce(
+          new ConfigError(
+            new SyntaxError('invalid'),
+            {
+              source: 'global',
+              field: 'beforeEach'
+            },
+            bad
+          )
+        )
+        .mockImplementationOnce(async () => {
+          globals.beforeEach = mockTemplate;
+          return true;
+        });
+      const result = await run({
+        id: 'r',
+        type: 'tool_call',
+        description: '刷新',
+        toolName: 'refresh',
+        parameters: []
+      });
+      expect(result.error).toBeNull();
+      expect(execute.mock.calls.map(([name]) => name)).toEqual([
+        'refresh',
+        'setGlobalBeforeEach',
+        'refresh'
+      ]);
+      expect(slots[0].verification).toMatchObject({
+        stage: 'runtime',
+        passed: true
+      });
+    }
+  );
+
+  it('相同异常来自不同配置时分别验证，不重写组件', async () => {
+    const { run, engine, error, execute, requestApproval } = brokenChart([
+      tool('setApi', update),
+      tool('setGlobalAxios', fixed)
+    ]);
+    const globals = engine.project.value.globals;
+    globals.axios = { ...mockTemplate, value: bad };
+    execute
+      .mockResolvedValueOnce(
+        new ConfigError(
+          new SyntaxError(error.message),
+          { source: 'global', field: 'axios' },
+          bad
+        )
+      )
+      .mockImplementationOnce(async () => {
+        globals.axios = mockTemplate;
+        return true;
+      });
+    expect((await run(code)).error).toBeNull();
+    expect(requestApproval).toHaveBeenCalledTimes(3);
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(execute.mock.calls.map(([name]) => name)).toEqual([
+      'refresh',
+      'setApi',
+      'refresh',
+      'setGlobalAxios',
+      'refresh'
+    ]);
+  });
+
+  it('运行时消息中的配置名称不能授权跨步骤写入', async () => {
+    const { run, engine, execute } = setup([vue, tool('setApi', update), vue]);
+    execute.mockResolvedValueOnce(
+      'getSalesChart.mockTemplate.value 运行时报错'
+    );
+    await run(code);
+    expect(execute.mock.calls.some(([name]) => name === 'setApi')).toBe(false);
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+  });
+
+  it('配置修复后相同错误仍出现时立即停止', async () => {
+    const { run, error, execute, streamCompletion } = brokenChart();
+    execute.mockResolvedValueOnce(error);
+    expect((await run(code)).error).toContain('连续两次');
+    expect(streamCompletion).toHaveBeenCalledTimes(2);
+  });
+
+  it('不同组件补丁触发同一错误时忽略堆栈变化，仅重试一次', async () => {
+    const { run, execute, streamCompletion, slots } = setup([
+      patch('<div>旧</div>', '<div>新</div>'),
+      patch('<div>新</div>', '<h1>新</h1>')
+    ]);
+    execute
+      .mockResolvedValueOnce('TypeError: missing\n    at a:1')
+      .mockResolvedValueOnce('TypeError: missing\n    at a:2');
+    expect((await run(edit)).error).toContain('连续两次');
+    expect(slots[0].verification?.passed).toBe(false);
+    expect(streamCompletion).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('全局写入的运行验证', () => {
+  const bad = "(axios) => {axios.defaults.baseURL = '/mock'}";
+  const good = '(app) => ({timeout: 10000})';
+  const step: PlanStep = {
+    id: 's26',
+    type: 'tool_call',
+    description: '设置全局请求',
+    toolName: 'setGlobalAxios',
+    parameters: [bad]
+  };
+  const output = (value: string) =>
+    JSON.stringify({ action: 'setGlobalAxios', parameters: [value] });
+  it.each(['on', 'off'] as const)(
+    '第 26 步写入后发现错误，只修复对应配置并重新刷新（%s）',
+    async (mode) => {
+      const { engine, run, slots, execute, requestApproval } = setup(
+        mode === 'on' ? [output(good)] : [output(bad), output(good)],
+        mode
+      );
+      const globals = engine.project.value.globals;
+      engine.toolRegistry.get = () => ({
+        parameters: [{ name: 'axios', type: 'string' }]
+      });
+      execute.mockImplementation(async (action, params) => {
+        if (action === 'setGlobalAxios')
+          globals.axios = { type: 'JSFunction', value: String(params[0]) };
+        else {
+          engine.simulator.rendered.value = Symbol();
+          if (globals.axios?.value === bad)
+            return new ConfigError(
+              new TypeError('baseURL'),
+              { source: 'global', field: 'axios' },
+              bad
+            );
+        }
+        return true;
+      });
+      expect((await run(step)).error).toBeNull();
+      expect(execute.mock.calls.map(([a]) => a)).toEqual([
+        'setGlobalAxios',
+        'refresh',
+        'setGlobalAxios',
+        'refresh'
+      ]);
+      expect(globals.axios?.value).toBe(good);
+      expect(requestApproval).toHaveBeenCalledTimes(2);
+      expect(engine.applyAI).not.toHaveBeenCalled();
+      expect(slots[0].verification).toMatchObject({
+        passed: true,
+        stage: 'runtime'
+      });
+    }
+  );
+
+  it('全局写入后 refresh 返回 true 但画布没有本次渲染时停止', async () => {
+    const { engine, run, execute, slots } = setup([output(good)], 'off');
+    execute.mockImplementationOnce(async () => {
+      engine.project.value.globals.axios = { type: 'JSFunction', value: good };
+      return true;
+    });
+    expect((await run(step)).error).toContain('未收到全局配置写入后的渲染结果');
+    expect(slots[0].verification?.passed).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('全局步骤不得修复无关的配置或重写页面', async () => {
+    const { engine, run, execute, streamCompletion } = setup(
+      [output(good)],
+      'off'
+    );
+    const globals = engine.project.value.globals;
+    globals.store = { type: 'JSFunction', value: bad };
+    execute
+      .mockImplementationOnce(async () => {
+        globals.axios = { type: 'JSFunction', value: good };
+        return true;
+      })
+      .mockResolvedValueOnce(
+        new ConfigError(
+          new TypeError('store'),
+          { source: 'global', field: 'store' },
+          bad
+        )
+      );
+    expect((await run(step)).error).toContain('globals.store');
+    expect(streamCompletion).toHaveBeenCalledOnce();
+    expect(engine.applyAI).not.toHaveBeenCalled();
+  });
+});
+
+describe('批量创建后的写入定位', () => {
+  it.each(['成功', '未切换', '拒绝'])(
+    '已创建多个区块，按直接依赖打开目标：%s',
+    async (outcome) => {
+      const { engine, slots, execute, streamCompletion, requestApproval, run } =
+        setup([]);
+      Object.assign(engine.project.value, {
+        getFile: (id: string) => ({ id, name: 'AppHeader' })
+      });
+      slots.push({
+        step: {
+          id: 'header',
+          type: 'tool_call',
+          toolName: 'createBlock',
+          description: '创建头部'
+        },
+        stepIdx: 0,
+        done: true,
+        error: null,
+        content: '',
+        reasoning: '',
+        turns: [
+          {
+            type: 'tool_call',
+            turn: 0,
+            content: '',
+            reasoning: '',
+            toolAction: 'createBlock',
+            toolResult: {
+              success: true,
+              duration: 1,
+              result: { id: 'header-id' }
+            }
+          }
+        ]
+      });
+      requestApproval.mockResolvedValue(outcome !== '拒绝');
+      execute.mockImplementation(async (action) => {
+        if (action === 'active' && outcome === '成功')
+          engine.current.value.id = 'header-id';
+        return true;
+      });
+      await run({
+        type: 'vue_code',
+        id: 'write',
+        description: '生成导航',
+        dependsOn: ['header', 'api']
+      });
+      expect(execute).toHaveBeenCalledTimes(outcome === '拒绝' ? 0 : 1);
+      if (outcome === '成功') {
+        expect(slots[1].step.target).toBe('header-id');
+        expect(slots[1].turns[1].prompt).toContain('AppHeader');
+      } else expect(streamCompletion).not.toHaveBeenCalled();
+      expect(engine.applyAI).not.toHaveBeenCalled();
     }
   );
 });

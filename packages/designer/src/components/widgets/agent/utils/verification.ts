@@ -1,8 +1,43 @@
-import type { ApiSchema, BlockSchema, NodeSchema } from '@vtj/core';
+import { parse } from 'acorn';
+import type {
+  ApiSchema,
+  BlockSchema,
+  NodeSchema,
+  GlobalConfig
+} from '@vtj/core';
 import { delay } from '@vtj/utils';
 import type { Engine } from '../../../../framework';
 import type { PlanStep, VerificationResult } from '../types/agent';
 import { sameJson, isStepResultRef } from './directTool';
+
+export const globalTools = new Map<keyof GlobalConfig, string>([
+  ['store', 'setGlobalStore'],
+  ['access', 'setGlobalAccess'],
+  ['axios', 'setGlobalAxios'],
+  ['request', 'setGlobalRequestInterceptor'],
+  ['response', 'setGlobalResponseInterceptor'],
+  ['beforeEach', 'setGlobalBeforeEach'],
+  ['afterEach', 'setGlobalAfterEach']
+]);
+
+export function globalField(action: string) {
+  for (const [field, name] of globalTools) {
+    if (action === name) return field;
+  }
+  if (action === 'setGlobalCss') return 'css';
+}
+
+export function globalInputError(
+  action: string,
+  value: unknown,
+  planning = false
+) {
+  const field = globalField(action);
+  if (!field || field === 'css' || (planning && isStepResultRef(value))) return;
+  const issue =
+    typeof value === 'string' ? functionError(value, true) : '缺少配置函数';
+  if (issue) return `globals.${field} ${issue}`;
+}
 
 export function apiInputs(action: string, parameters: unknown[]) {
   if (action !== 'setApi' && action !== 'setApis') return [];
@@ -10,24 +45,60 @@ export function apiInputs(action: string, parameters: unknown[]) {
   return Array.isArray(inputs) ? (inputs as ApiSchema[]) : [];
 }
 
+/** 只解析，不执行模型提供的表达式。与渲染器一样将源码作为 return 的值。 */
+export function functionError(value: string, global = false) {
+  try {
+    const prefix = global ? '"use strict";' : '';
+    const end = global ? '\n' : '';
+    const { body } = parse(
+      `function check(){${prefix}return ${value.trim()}${end}}`,
+      { ecmaVersion: 'latest' }
+    );
+    const statements =
+      body.length === 1 && body[0].type === 'FunctionDeclaration'
+        ? body[0].body.body.slice(global ? 1 : 0)
+        : [];
+    const [statement] = statements;
+    const expression =
+      statement?.type === 'ReturnStatement' && statement.argument;
+    if (
+      statements.length !== 1 ||
+      !expression ||
+      (expression.type !== 'ArrowFunctionExpression' &&
+        expression.type !== 'FunctionExpression')
+    )
+      return '必须是单个函数表达式或箭头函数';
+  } catch (error) {
+    return `语法错误：${(error as Error).message}`;
+  }
+}
+
 /** mock 开关和模板是两个独立字段，允许仅启停已有的模拟。 */
-export function apiInputError(step: PlanStep, inputs: ApiSchema[]) {
+export function apiInputError(
+  step: PlanStep | undefined,
+  inputs: ApiSchema[],
+  planning = false
+) {
   const keepTemplate =
     /(?:不改|不修改|保留|沿用|不变更).{0,8}(?:模拟数据|mock(?:数据|模板|Template))|(?:模拟数据|mock(?:数据|模板|Template)).{0,5}不变/i.test(
-      step.description
+      step?.description || ''
     );
   const updatesData =
     !keepTemplate &&
     /(?:新增|更新|调整|扩展|修改|补充|补齐|生成|设置|替换|填充|增加|创建).{0,40}(?:模拟数据|mock(?:数据|模板|Template))|(?:模拟数据|mock(?:数据|模板|Template)).{0,20}(?:改为|新增|更新|增加)/i.test(
-      step.description
+      step?.description || ''
     );
   for (const item of inputs) {
-    if (isStepResultRef(item)) continue;
+    if (planning && isStepResultRef(item)) continue;
     if (!item || !item.name) return '缺少接口名称';
     const template = item.mockTemplate;
-    if (isStepResultRef(template)) continue;
+    if (
+      planning &&
+      (isStepResultRef(template) || isStepResultRef(template?.value))
+    )
+      continue;
     const markers =
-      step.toolName === 'setApi' && Array.isArray(step.verify)
+      step?.toolName === 'setApi' && Array.isArray(step.verify)
         ? step.verify
         : [];
     if (
@@ -43,6 +114,8 @@ export function apiInputError(step: PlanStep, inputs: ApiSchema[]) {
     ) {
       return `${item.name} 更新模拟数据必须提供完整的 mockTemplate（JSFunction 和非空 value）`;
     }
+    const issue = functionError(template.value);
+    if (issue) return `${item.name}.mockTemplate.value ${issue}`;
     // 核对独立标识符，避免 subtotal 被误认为 total。
     const names = new Set(
       template.value.match(/[$_\p{ID_Start}][$_\p{ID_Continue}]*/gu)
@@ -87,43 +160,256 @@ export function verifyApis(
   return `已核对工具返回与项目接口配置：${evidence.join('，')}。未请求接口`;
 }
 
-/** 暴露实际引用区块的输入约定，避免仅凭使用处猜测传参。 */
+function walkNodes(nodes: NodeSchema[], visit: (node: NodeSchema) => void) {
+  for (const node of nodes) {
+    visit(node);
+    if (Array.isArray(node.children)) walkNodes(node.children, visit);
+  }
+}
+
+function blockUses(engine: Engine, nodes: NodeSchema[]) {
+  const project = engine.project.value;
+  const uses = new Map<string, NodeSchema[]>();
+  walkNodes(nodes, (node) => {
+    const from = node.from;
+    if (
+      typeof from !== 'object' ||
+      from?.type !== 'Schema' ||
+      !project?.getBlock?.(from.id)
+    )
+      return;
+    const items = uses.get(from.id) || [];
+    items.push(node);
+    uses.set(from.id, items);
+  });
+  return uses;
+}
+
+// 只检查解析得到的直接方法引用。保留带修饰符的空处理器（如阻止冒泡）。
+export function emptyClickHandlers(block: BlockSchema) {
+  const names = new Set<string>();
+  walkNodes(block.nodes || [], (node) => {
+    const event = node.events?.click;
+    if (!event || Object.keys(event.modifiers || {}).length) return;
+    const name = /^this\.([\w$]+)$/.exec(
+      event.handler?.value?.trim() || ''
+    )?.[1];
+    if (!name || !block.methods?.[name]) return;
+    const body = handlerExpression(block.methods[name].value);
+    if (body?.type === 'BlockStatement' && !body.body.length) names.add(name);
+  });
+  return [...names];
+}
+
+function handlerExpression(source: string) {
+  try {
+    const statement = parse('(' + source + ')', { ecmaVersion: 'latest' })
+      .body[0];
+    if (statement.type !== 'ExpressionStatement') return;
+    const fn = statement.expression;
+    if (
+      fn.type === 'ArrowFunctionExpression' ||
+      fn.type === 'FunctionExpression'
+    )
+      return fn.body;
+  } catch {
+    // 无法静态确定行为时不做绑定断言。
+  }
+}
+
+// 只有按钮的唯一动作是发出事件时，才能断定缺少监听会导致按钮无效。
+// 不要求调用方处理所有可选事件，也不执行生成代码。
+function buttonEvents(block: BlockSchema) {
+  const required = new Set<string>();
+  walkNodes(block.nodes || [], (node) => {
+    if (
+      !/button$/i.test(node.name) ||
+      node.props?.disabled === true ||
+      node.props?.type === 'submit' ||
+      node.props?.to ||
+      node.props?.href
+    )
+      return;
+    const click = node.events?.click?.handler?.value?.trim();
+    if (!click) return;
+    const method = /^this\.([\w$]+)$/.exec(click)?.[1];
+    const source = method ? block.methods?.[method]?.value : click;
+    if (!source || !source.includes('$emit')) return;
+    const body = handlerExpression(source);
+    if (!body) return;
+    let call = body.type === 'BlockStatement' ? undefined : body;
+    if (body.type === 'BlockStatement') {
+      const statements = body.body.slice();
+      const last = statements.pop();
+      if (
+        statements.some(
+          (s) =>
+            s.type !== 'IfStatement' ||
+            s.alternate ||
+            !(
+              s.consequent.type === 'ReturnStatement' ||
+              (s.consequent.type === 'BlockStatement' &&
+                s.consequent.body.length === 1 &&
+                s.consequent.body[0].type === 'ReturnStatement')
+            )
+        )
+      )
+        return;
+      if (last?.type === 'ExpressionStatement') call = last.expression;
+    }
+    if (
+      call?.type !== 'CallExpression' ||
+      call.callee.type !== 'MemberExpression' ||
+      call.callee.object.type !== 'ThisExpression' ||
+      call.callee.property.type !== 'Identifier' ||
+      call.callee.property.name !== '$emit'
+    )
+      return;
+    const event = call.arguments[0];
+    if (event?.type === 'Literal' && typeof event.value === 'string')
+      required.add(event.value);
+  });
+  return [...required];
+}
+
+function blockContract(block: BlockSchema) {
+  const nameOf = (p: string | { name: string }) =>
+    typeof p === 'string' ? p : p.name;
+  return {
+    id: block.id,
+    name: block.name,
+    props: (block.props || []).map(nameOf),
+    required: (block.props || []).flatMap((p) =>
+      typeof p !== 'string' && p.required ? [p.name] : []
+    ),
+    emits: (block.emits || []).map(nameOf),
+    buttonEvents: buttonEvents(block)
+  };
+}
+
+/** 新建页面尚无节点，优先读取本步依赖、描述中点名及当前文件实际引用的区块。 */
 export async function blockInputContext(
   engine: Engine,
-  nodes: NodeSchema[] = []
+  nodes: NodeSchema[] = [],
+  step?: PlanStep,
+  dependencies: string[] = []
 ) {
   const project = engine.project.value;
   if (!project) return '';
-  const blocks = new Set<string>();
-  function collect(items: NodeSchema[]) {
-    for (const { from, children } of items) {
-      if (
-        typeof from === 'object' &&
-        from?.type === 'Schema' &&
-        project?.getBlock(from.id)
-      ) {
-        blocks.add(from.id);
-      }
-      if (Array.isArray(children)) collect(children);
-    }
+  const blocks = new Set(blockUses(engine, nodes).keys());
+  const candidates = (project.blocks || []).filter(
+    (b) =>
+      (!b.fromType || b.fromType === 'Schema') &&
+      b.id !== engine.current?.value?.id
+  );
+  for (const b of candidates) {
+    if (
+      dependencies.includes(b.id) ||
+      step?.description.includes(b.name) ||
+      (b.title && step?.description.includes(b.title))
+    )
+      blocks.add(b.id);
   }
-  collect(nodes);
+  if (step?.type === 'vue_code' && candidates.length <= 6)
+    for (const b of candidates) blocks.add(b.id);
   if (!blocks.size) return '';
   const projectDsl = project.toDsl();
-  // 避免大页面读取全部依赖，深层依赖通过 getFileContent 按需查询。
   const inputs = await Promise.all(
     [...blocks].slice(0, 6).map(async (id) => {
       const block = await engine.service
         .getFile(id, projectDsl)
         .catch(() => null);
-      if (block?.id !== id) return { id, error: '未能读取' };
-      const props = (block.props || []).map((p) =>
-        typeof p === 'string' ? p : p.name
-      );
-      return { id, name: block.name, props };
+      return block?.id === id
+        ? blockContract(block)
+        : { id, error: '未能读取' };
     })
   );
-  return `\n当前文件引用的区块和实际声明的 props：${JSON.stringify(inputs)}。未声明的参数须核实消费方式，不得只改调用方。`;
+  return (
+    '\n区块实际声明（传入 required 属性，按 emits 绑定事件，buttonEvents 必须有响应）：' +
+    JSON.stringify(inputs)
+  );
+}
+
+const normalize = (key: string) =>
+  key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+
+function bindingErrors(nodes: NodeSchema[], block: BlockSchema) {
+  const { required, props, emits, buttonEvents } = blockContract(block);
+  const errors: string[] = [];
+  for (const node of nodes) {
+    const inputs = new Set(Object.keys(node.props || {}).map(normalize));
+    const events = new Set(Object.keys(node.events || {}).map(normalize));
+    const directives = node.directives || [];
+    if (
+      directives.some(
+        (d) =>
+          d.name === 'vBind' ||
+          d.name === 'vOn' ||
+          (d.name === 'vModel' && typeof d.arg === 'object')
+      )
+    )
+      continue;
+    for (const d of directives) {
+      if (d.name !== 'vModel') continue;
+      const key = normalize(
+        (typeof d.arg === 'string' && d.arg) || 'modelValue'
+      );
+      inputs.add(key);
+      events.add('update:' + key);
+    }
+    for (const key of required) {
+      if (!inputs.has(normalize(key))) errors.push('缺少必填属性 ' + key);
+    }
+    const updates = emits.filter((e) => e.startsWith('update:'));
+    for (const event of events) {
+      if (
+        event.startsWith('update:') &&
+        updates.length &&
+        !updates.map(normalize).includes(event)
+      )
+        errors.push(
+          event +
+            ' 未声明，请核对 ' +
+            updates.join('、') +
+            ' 和对应属性 ' +
+            props.join('、')
+        );
+    }
+    for (const event of buttonEvents) {
+      if (
+        !events.has(normalize(event)) &&
+        !inputs.has('on' + event[0]?.toUpperCase() + event.slice(1))
+      )
+        errors.push('按钮只发出 ' + event + ' 事件，缺少监听');
+    }
+  }
+  return errors;
+}
+
+// 从解析后的 Schema 引用读取真实声明。局部修改不因未触碰的历史问题被阻断。
+export async function blockBindingError(
+  engine: Engine,
+  nodes: NodeSchema[] = [],
+  before: NodeSchema[] = []
+) {
+  const uses = blockUses(engine, nodes);
+  const project = engine.project.value;
+  if (!project || !uses.size) return;
+  const previous = blockUses(engine, before);
+  const schema = project.toDsl();
+  const issues: string[] = [];
+  for (const [id, items] of uses) {
+    const block = await engine.service.getFile(id, schema).catch(() => null);
+    if (block?.id !== id || project !== engine.project.value)
+      return '无法读取引用区块 ' + id + ' 的声明，停止写入';
+    const old = bindingErrors(previous.get(id) || [], block);
+    for (const issue of bindingErrors(items, block)) {
+      const i = old.indexOf(issue);
+      if (i >= 0) old.splice(i, 1);
+      else issues.push(block.name + ' ' + issue);
+    }
+  }
+  if (issues.length) return [...new Set(issues)].join('，');
 }
 
 export function sourceError(step: PlanStep, before: string, after: string) {

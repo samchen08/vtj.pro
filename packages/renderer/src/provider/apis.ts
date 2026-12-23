@@ -148,11 +148,18 @@ export function mockApi(Mock: any, schema: ApiSchema) {
         pathRegexp.flags
       );
       const match = pathToRegexpMatch(path, { decode: decodeURIComponent });
-      const handler = parseExpression(mockTemplate, {}, true);
+      const handler = parseExpression(mockTemplate, {}, true, false, false, {
+        source: 'api',
+        name: schema.name,
+        field: 'mockTemplate.value'
+      });
+
       Mock.mock(
         regexp,
         method.toLowerCase(),
         (options: MockCallbackOptions) => {
+          // 保持模拟拦截，模板无效时也不能将请求发往真实接口。
+          if (!handler) return null;
           const query = urlUtil.parse(options.url) || {};
           const type = settings.type || 'form';
           let data =

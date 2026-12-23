@@ -1,6 +1,12 @@
 import type { App } from 'vue';
 import type { GlobalConfig, JSFunction } from '@vtj/core';
-import { adoptedStyleSheets, parseFunction, isJSFunction } from '../utils';
+import {
+  adoptedStyleSheets,
+  parseExpression,
+  isJSFunction,
+  ConfigError,
+  triggerError
+} from '../utils';
 import { type ProvideAdapter } from './defaults';
 import { Access } from '../plugins';
 import { ContextMode } from '../constants';
@@ -31,7 +37,7 @@ export function initRuntimeGlobals(
   }
 
   // 3. 配置请求默认设置、拦截器
-  setAxios(app, adapter, globals);
+  setAxios(app, adapter, globals, mode);
 
   // 4. 设置Access， 优先使用adapter传入的aceess
   if (!adapter.access && globals.access) {
@@ -47,13 +53,20 @@ export function initRuntimeGlobals(
   }
 }
 
+function globalFunction(field: keyof GlobalConfig, fn: JSFunction) {
+  return parseExpression(fn, {}, false, true, true, {
+    source: 'global',
+    field
+  });
+}
+
 function createStore(store: JSFunction, app: App, Pinia: any) {
   if (!app.config.globalProperties.$pinia) {
     const pinia = Pinia.createPinia();
     app.use(pinia);
   }
   if (isJSFunction(store) && store.value) {
-    const storeFunc = parseFunction(store, {}, false, false, true);
+    const storeFunc = globalFunction('store', store);
     const useStore = Pinia.defineStore('$store', storeFunc(app) || {});
     app.config.globalProperties.$store = useStore();
   }
@@ -66,7 +79,7 @@ function createAccess(
   adapter: ProvideAdapter
 ) {
   if (isJSFunction(access) && access.value) {
-    const accessOptions = parseFunction(access, {}, false, false, true);
+    const accessOptions = globalFunction('access', access);
     const { alert, request } = adapter;
     const instance = new Access({
       alert,
@@ -79,17 +92,39 @@ function createAccess(
   }
 }
 
-function setAxios(app: App, adapter: ProvideAdapter, globals: GlobalConfig) {
+function setAxios(
+  app: App,
+  adapter: ProvideAdapter,
+  globals: GlobalConfig,
+  mode: ContextMode
+) {
   if (!adapter.request) return;
 
   const { axios, request, response } = globals;
   if (axios && isJSFunction(axios) && axios.value) {
-    const func = parseFunction(axios, {}, false, false, true);
-    adapter.request.setConfig(func(app));
+    const func = globalFunction('axios', axios);
+    const options = func(app);
+    // 设计器及时反馈错误返回值，保留已发布应用的兼容行为。
+    if (
+      mode === ContextMode.Design &&
+      (!options ||
+        typeof options !== 'object' ||
+        Array.isArray(options) ||
+        typeof options.then === 'function')
+    ) {
+      const error = new ConfigError(
+        new TypeError('Axios 配置函数接收 Vue app，必须同步返回请求配置对象'),
+        { source: 'global', field: 'axios' },
+        axios.value
+      );
+      triggerError(error);
+      throw error;
+    }
+    adapter.request.setConfig(options);
   }
 
   if (request && isJSFunction(request) && request.value) {
-    const func = parseFunction(request, {}, false, false, true);
+    const func = globalFunction('request', request);
     const _request = adapter.request as any;
     if (_request.__unReq) {
       _request.__unReq();
@@ -98,7 +133,7 @@ function setAxios(app: App, adapter: ProvideAdapter, globals: GlobalConfig) {
   }
 
   if (response && isJSFunction(response) && response.value) {
-    const func = parseFunction(response, {}, false, false, true);
+    const func = globalFunction('response', response);
     const _request = adapter.request as any;
     if (_request.__unRes) {
       _request.__unRes();
@@ -111,14 +146,14 @@ function setRouterGuard(app: App, globals: GlobalConfig) {
   const { beforeEach, afterEach } = globals;
   const router = app.config.globalProperties.$router;
   if (beforeEach && isJSFunction(beforeEach) && beforeEach.value) {
-    const func = parseFunction(beforeEach, {}, false, false, true);
+    const func = globalFunction('beforeEach', beforeEach);
     if (router) {
       router.beforeEach((to, from, next) => func(to, from, next, app));
     }
   }
 
   if (afterEach && isJSFunction(afterEach) && afterEach.value) {
-    const func = parseFunction(afterEach, {}, false, false, true);
+    const func = globalFunction('afterEach', afterEach);
     if (router) {
       router.afterEach((to, from, failure) => func(to, from, failure, app));
     }
@@ -131,7 +166,7 @@ function createEnhance(
   libs: Record<string, any> = {}
 ) {
   if (isJSFunction(enhance) && enhance.value) {
-    const func = parseFunction(enhance, {}, false, false, true);
+    const func = globalFunction('enhance', enhance);
     func(app, libs);
   }
 }

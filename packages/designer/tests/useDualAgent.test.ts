@@ -171,6 +171,78 @@ describe('useDualAgent', () => {
     expect(api.postChat).not.toHaveBeenCalled();
   });
 
+  it('续聊携带实时结构，不携带区块源码和接口配置', async () => {
+    const { infra, engine } = createInfra();
+    infra.token.value = 'token';
+    infra.existingTopicId.value = 'topic';
+    Object.assign(engine.project.value, {
+      homepage: 's',
+      getPages: () => [{ id: 's', name: 'Splash', routePath: '/start' }],
+      blocks: [
+        {
+          id: 'b',
+          name: 'PostCard',
+          filePath: 'PostCard',
+          dsl: { code: 'private' }
+        }
+      ],
+      apis: [{ id: 'a', name: 'list', headers: 'private' }]
+    });
+    const api = createApi();
+    await useDualAgent(
+      infra,
+      api,
+      createState(),
+      () => '完善应用'
+    ).continueConversation();
+    const { stepMeta } = vi.mocked(api.postChat).mock.calls[0][0];
+    expect(stepMeta?.projectSnapshot).toMatchObject({
+      homepage: 's',
+      pages: [{ name: 'Splash', id: 's', route: '/start' }],
+      blocks: [
+        { id: 'b', name: 'PostCard', importPath: '@/components/PostCard.vue' }
+      ],
+      apis: [{ name: 'list' }]
+    });
+    expect(JSON.stringify(stepMeta)).not.toContain('private');
+  });
+
+  it('继续旧话题已失败的同名创建时重新规划，不能盲目执行同一工具', async () => {
+    const { infra, engine } = createInfra();
+    infra.token.value = 'token';
+    infra.existingTopicId.value = 'topic';
+    Object.assign(engine.project.value, {
+      getPages: () => [{ id: 's', name: 'Splash' }]
+    });
+    const api = createApi();
+    const state = createState();
+    const round = createRound();
+    round.editorResults[0].error = '页面名称【Splash】已经存在';
+    round.editorResults[0].turns = [
+      {
+        turn: 0,
+        type: 'tool_call',
+        content: '',
+        reasoning: '',
+        toolAction: 'createPage',
+        toolParams: [{ name: 'Splash' }]
+      }
+    ];
+    state.conversationRounds.value.push(round);
+    await useDualAgent(
+      infra,
+      api,
+      state,
+      () => '继续上次未完成的任务'
+    ).continueConversation();
+    expect(api.retryEditorPlan).not.toHaveBeenCalled();
+    expect(api.executeArchitectPlan).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(api.postChat).mock.calls[0][0].stepMeta?.projectSnapshot
+        ?.pages[0].id
+    ).toBe('s');
+  });
+
   it('continues a conversation on the existing topic', async () => {
     const { infra } = createInfra();
     infra.token.value = 'tk';

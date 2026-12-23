@@ -1,0 +1,107 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { inspectApplication } from '../../src/components/widgets/agent/utils/finalPreview';
+
+afterEach(() => {
+  vi.useRealTimers();
+  expect(document.querySelector('iframe[data-vtj-check]')).toBeNull();
+});
+
+it('路由已就绪但首页白屏，超时后不能通过', async () => {
+  vi.useFakeTimers();
+  const check = expect(inspectApplication('/preview/', 'home')).rejects.toThrow(
+    '没有可见内容'
+  );
+  const doc = document.querySelector('iframe')!.contentDocument!;
+  doc.write('<html><body><div data-v-app></div></body></html>');
+  doc.documentElement.dataset.vtjPage = 'home';
+  await vi.advanceTimersByTimeAsync(20100);
+  await check;
+});
+
+it('只检查同源入口且取消后清理临时预览', async () => {
+  await expect(inspectApplication('https://example.org/', '')).rejects.toThrow(
+    '同源'
+  );
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const check = expect(
+    inspectApplication('/preview/', '', controller.signal)
+  ).rejects.toThrow('Aborted');
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(200);
+  await check;
+});
+
+it('预览到其他页面不能作为首页证据', async () => {
+  vi.useFakeTimers();
+  const check = expect(inspectApplication('/preview/', 'home')).rejects.toThrow(
+    '指定首页'
+  );
+  const doc = document.querySelector('iframe')!.contentDocument!;
+  doc.write('<html><body></body></html>');
+  doc.documentElement.dataset.vtjPage = 'other';
+  await vi.advanceTimersByTimeAsync(200);
+  await check;
+});
+
+it('Access 将整个预览重定向到登录页时立即识别，错误不包含回跳参数', async () => {
+  vi.useFakeTimers();
+  const check = expect(
+    inspectApplication('/web/app/preview/#/', 'home')
+  ).rejects.toThrow(/^应用跳转到登录页，请检查 Access 登录流程和首页权限$/);
+  const frame = document.querySelector('iframe')!;
+  frame.src = '/#/login?r=private';
+  await vi.advanceTimersByTimeAsync(200);
+  await check;
+});
+
+it('导航栏可见但内容页未挂载时验收失败', async () => {
+  vi.useFakeTimers();
+  const check = expect(inspectApplication('/preview/', 'home')).rejects.toThrow(
+    '内容页未挂载'
+  );
+  const doc = document.querySelector('iframe')!.contentDocument!;
+  doc.write(
+    '<html><body><div data-v-app><button>菜单</button></div></body></html>'
+  );
+  doc.documentElement.dataset.vtjPage = 'home';
+  doc.documentElement.dataset.vtjMounted = '';
+  doc.querySelector('button')!.getBoundingClientRect = () =>
+    new DOMRect(0, 0, 60, 40);
+  await vi.advanceTimersByTimeAsync(20100);
+  await check;
+});
+
+it.each(['home', 'wrong', 'splash'])(
+  '启动页显示 3 秒后实际跳转到 %s 才判定结果',
+  async (destination) => {
+    vi.useFakeTimers();
+    let settled = false;
+    const result = inspectApplication('/preview/', 'splash', undefined, 'home')
+      .catch((e: Error) => e.message)
+      .finally(() => {
+        settled = true;
+      });
+    const doc = document.querySelector('iframe')!.contentDocument!;
+    doc.write('<html><body><div data-v-app><h1>启动</h1></div></body></html>');
+    const state = doc.documentElement.dataset;
+    state.vtjPage = state.vtjMounted = 'splash';
+    doc.querySelector('h1')!.getBoundingClientRect = () =>
+      new DOMRect(0, 0, 90, 40);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(settled).toBe(false);
+    state.vtjPage = destination;
+    state.vtjMounted = '';
+    await vi.advanceTimersByTimeAsync(1400);
+    if (destination === 'home') expect(settled).toBe(false);
+    state.vtjMounted = destination;
+    await vi.advanceTimersByTimeAsync(20100);
+    expect(await result).toContain(
+      destination === 'home'
+        ? '可见内容'
+        : destination === 'wrong'
+          ? '跳转目标错误'
+          : '未按预期跳转'
+    );
+  }
+);

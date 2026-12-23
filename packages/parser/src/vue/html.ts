@@ -1,6 +1,7 @@
 import { type NodeSchema, type PlatformType } from '@vtj/core';
 import { Parser } from 'htmlparser2';
 import { styleToJson, formatTagName } from './utils';
+import { extractNodeClass } from './style';
 
 export function htmlToNodes(
   html: string,
@@ -48,6 +49,15 @@ export function htmlToNodes(
           name: formatTagName(name, platform),
           props
         };
+        if (props.style && props.class) {
+          const classes = props.class.split(/\s+/);
+          const id = extractNodeClass(classes, node.name);
+          if (id) {
+            node.id = id;
+            if (classes.length) props.class = classes.join(' ');
+            else delete props.class;
+          }
+        }
 
         // 添加到父节点的子元素
         if (Array.isArray(parent.children)) {

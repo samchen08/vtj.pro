@@ -52,6 +52,12 @@
     <SummaryCard
       :text="round.summaryText"
       :checks="checks"
+      :recheck="
+        isLatest &&
+        !!round.architectPlan &&
+        round.architectPlan.safety !== 'readonly' &&
+        round.editorResults.some((r) => r.turns.some((t) => t.dsl?.id))
+      "
       :reasoning="round.summaryReasoning"
       :error="round.summaryError"
       :retryable="retryable"
@@ -95,14 +101,20 @@
   }>();
 
   const checks = computed(() =>
-    props.round.editorResults.flatMap((step) => {
-      const result = step.verification;
-      if (!result) return [];
-      const detail = [result.evidence, ...result.errors]
-        .filter(Boolean)
-        .join('\n');
-      return detail ? [`第 ${step.stepIdx + 1} 步  ${detail}`] : [];
-    })
+    props.round.editorResults
+      .flatMap((step) => {
+        const result = step.verification;
+        if (!result) return [];
+        const detail = [result.evidence, ...result.errors]
+          .filter(Boolean)
+          .join('\n');
+        return detail ? [`第 ${step.stepIdx + 1} 步  ${detail}`] : [];
+      })
+      .concat(
+        props.round.finalVerification?.evidence
+          ? [props.round.finalVerification.evidence]
+          : []
+      )
   );
 
   const roundLabel = computed(() => `第 ${props.roundNumber} 轮`);

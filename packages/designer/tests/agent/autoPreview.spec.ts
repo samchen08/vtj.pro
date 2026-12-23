@@ -52,6 +52,37 @@ afterEach(() => {
 });
 
 describe('系统预览验收', () => {
+  it('目标节点有尺寸、有文字仍需核对实际背景、透明度和动画名称', async () => {
+    vi.useFakeTimers();
+    const engine = createEngine();
+    const expected = {
+      ...block,
+      nodes: [{ id: 'fan', name: 'div', props: { class: 'fan__blades' } }]
+    };
+    document.body.innerHTML =
+      '<div data-vtj="fan" class="fan__blades">风扇</div><div data-vtj="other"></div>';
+    const fan = document.querySelector<HTMLElement>('.fan__blades')!;
+    fan.getBoundingClientRect = () => new DOMRect(0, 0, 40, 40);
+    const check = async () => {
+      const result = inspectPreview(engine, expected, Symbol(), undefined, [
+        { name: 'fan__blades', background: true, animations: ['fanSpin'] }
+      ]);
+      await vi.runAllTimersAsync();
+      return result;
+    };
+    expect((await check()).message).toContain('背景');
+    fan.style.backgroundColor = 'red';
+    fan.style.animationName = 'other';
+    expect((await check()).message).toContain('fanSpin');
+    fan.style.animationName = 'fanSpin';
+    expect((await check()).status).toBe('passed');
+    fan.style.opacity = '0';
+    expect((await check()).status).toBe('mismatch');
+    fan.style.opacity = '1';
+    fan.getBoundingClientRect = () => new DOMRect();
+    expect((await check()).status).toBe('mismatch');
+  });
+
   it('使用 VTJ Design 模式渲染并核对标题和 ElButton，跳过条件分支且不触发点击', async () => {
     const engine = createEngine();
     const { renderer, context } = createRenderer({

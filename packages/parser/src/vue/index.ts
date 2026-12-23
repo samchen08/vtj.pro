@@ -18,7 +18,7 @@ import {
 import { parseTemplate } from './template';
 import { parseScripts, type ImportStatement } from './scripts';
 import { parseScriptSetup } from './scriptSetup';
-import { parseStyle, type CSSRules } from './style';
+import { parseStyle, type ParseStyleResult } from './style';
 import { htmlToNodes } from './html';
 import { patchCode, replacer } from './utils';
 import { compositionPatch } from './compositionPatch';
@@ -52,13 +52,9 @@ export async function parseVue(options: IParseVueOptions) {
   // 将 TS 转为 JS，后续所有 script 处理统一以纯 JS 为基础
   sfc.script = stripTypeScript(sfc.script);
 
-  const {
-    styles,
-    css,
-    errors: styleErrors
-  } = parseStyle(sfc.styles.join('\n'));
+  const styleSheet = parseStyle(sfc.styles.join('\n'));
 
-  __errors.push(...styleErrors);
+  __errors.push(...styleSheet.errors);
   if (__errors.length) {
     return Promise.reject(__errors);
   }
@@ -71,8 +67,7 @@ export async function parseVue(options: IParseVueOptions) {
       project,
       platform,
       dependencies,
-      styles,
-      css
+      styleSheet
     });
   }
 
@@ -83,8 +78,7 @@ export async function parseVue(options: IParseVueOptions) {
     project,
     platform,
     dependencies,
-    styles,
-    css
+    styleSheet
   });
 }
 
@@ -96,15 +90,14 @@ interface ParseVueInternalOptions {
   project: ProjectSchema;
   platform: string;
   dependencies: Dependencie[];
-  styles: CSSRules;
-  css: string;
+  styleSheet: ParseStyleResult;
 }
 
 async function parseVueOptions(
   sfc: ReturnType<typeof parseSFC>,
   opts: ParseVueInternalOptions
 ) {
-  const { id, name, project, platform, dependencies, styles, css } = opts;
+  const { id, name, project, platform, dependencies, styleSheet } = opts;
 
   const {
     state,
@@ -125,7 +118,7 @@ async function parseVueOptions(
   const { nodes, slots, context } = parseTemplate(id, name, sfc.template, {
     platform: platform as any,
     handlers,
-    styles,
+    styles: styleSheet.takeStyle,
     imports,
     directives,
     resolveSchemaImport: (source) =>
@@ -147,7 +140,7 @@ async function parseVueOptions(
     emits,
     expose,
     nodes,
-    css
+    css: styleSheet.css
   };
 
   const computedKeys = Object.keys(computed || {});
@@ -207,14 +200,14 @@ async function parseVueComposition(
   sfc: ReturnType<typeof parseSFC>,
   opts: ParseVueInternalOptions
 ) {
-  const { id, name, project, platform, styles, css, dependencies } = opts;
+  const { id, name, project, platform, styleSheet, dependencies } = opts;
 
   const scriptResult = parseScriptSetup(sfc.script, project);
 
   const { nodes, slots, context } = parseTemplate(id, name, sfc.template, {
     platform: platform as any,
     handlers: scriptResult.handlers,
-    styles,
+    styles: styleSheet.takeStyle,
     imports: scriptResult.imports,
     directives: scriptResult.directives,
     componentDefines: scriptResult.componentDefines,
@@ -243,7 +236,7 @@ async function parseVueComposition(
     emits: scriptResult.emits,
     expose: scriptResult.expose,
     nodes,
-    css
+    css: styleSheet.css
   };
 
   // 构建 compositionPatch 选项

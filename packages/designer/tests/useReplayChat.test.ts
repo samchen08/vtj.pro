@@ -4,6 +4,86 @@ import { useReplayChat } from '../src/components/widgets/agent/composables/useRe
 import type { ConversationRound } from '../src/components/widgets/agent/types/agent';
 
 describe('useReplayChat', () => {
+  it.each([false, true])(
+    '兼容旧工具失败记录并以最终重试为准，重试成功 %s',
+    async (recovered) => {
+      const rounds = ref<ConversationRound[]>([]);
+      const step = {
+        id: 's',
+        type: 'tool_call',
+        toolName: 'createPage',
+        description: '创建启动页',
+        parameters: [{ name: 'Splash' }]
+      };
+      const attempt = (success: boolean) => ({
+        id: success ? 'ok' : 'fail',
+        agentRole: 'editor',
+        stepId: 's',
+        status: 'Success',
+        attempt: success ? 2 : 1,
+        prompt: '步骤 s: 创建启动页',
+        content: '{}',
+        toolContent: JSON.stringify({
+          action: 'createPage',
+          success,
+          error: success ? null : '已存在'
+        })
+      });
+      const { loadChatHistory } = useReplayChat(
+        {
+          getChats: vi.fn(async () => [
+            {
+              id: 'plan',
+              agentRole: 'architect',
+              prompt: '生成',
+              status: 'Success',
+              content: JSON.stringify({
+                intent: '生成',
+                safety: 'write',
+                steps: [step]
+              })
+            },
+            attempt(false),
+            ...(recovered ? [attempt(true)] : [])
+          ]) as any,
+          setStatus: vi.fn()
+        },
+        rounds
+      );
+      await loadChatHistory('topic');
+      const slot = rounds.value[0].editorResults[0];
+      expect(slot.error).toBe(recovered ? null : '已存在');
+      expect(slot.turns).toHaveLength(recovered ? 2 : 1);
+    }
+  );
+
+  it('回放失败的规划时不会把原始输出重新判定为可执行步骤', async () => {
+    const rounds = ref<ConversationRound[]>([]);
+    const { loadChatHistory } = useReplayChat(
+      {
+        getChats: vi.fn(async () => [
+          {
+            id: 'failed',
+            agentRole: 'architect',
+            status: 'Failed',
+            message: '规划校验失败',
+            prompt: '上一个任务怎么失败了',
+            content: JSON.stringify({
+              intent: '错误的写入计划',
+              safety: 'write',
+              steps: [{ id: 's1', description: '重做', type: 'diff' }]
+            })
+          }
+        ]) as any,
+        setStatus: vi.fn()
+      },
+      rounds
+    );
+    await loadChatHistory('topic');
+    expect(rounds.value[0].architectPlan).toBeNull();
+    expect(rounds.value[0].architectError).toBe('规划校验失败');
+  });
+
   it('restores a direct answer without steps', async () => {
     const rounds = ref<ConversationRound[]>([]);
     const answer = 'VTJ 可视化设计器的主要使用流程';
