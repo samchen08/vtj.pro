@@ -6,6 +6,41 @@ afterEach(() => {
   expect(document.querySelector('iframe[data-vtj-check]')).toBeNull();
 });
 
+it.each([true, false])(
+  '响应式应用复用独立预览，390px 内容可见为 %s',
+  async (visible) => {
+    vi.useFakeTimers();
+    const check = inspectApplication(
+      '/preview/',
+      'home',
+      undefined,
+      undefined,
+      true
+    ).catch((error: Error) => error.message);
+    const frame = document.querySelector('iframe')!;
+    const doc = frame.contentDocument!;
+    doc.write(
+      '<html><body><div data-v-app><button>菜单</button></div></body></html>'
+    );
+    doc.documentElement.dataset.vtjPage = 'home';
+    const widths = new Set<string>();
+    doc.querySelector('button')!.getBoundingClientRect = () => {
+      widths.add(frame.style.width);
+      return new DOMRect(
+        0,
+        0,
+        visible || frame.style.width === '1280px' ? 60 : 0,
+        40
+      );
+    };
+    await vi.advanceTimersByTimeAsync(23000);
+    expect(await check).toContain(
+      visible ? '检测到可见内容' : '390px 视口下应用页面没有可见内容'
+    );
+    expect([...widths]).toEqual(['1280px', '390px']);
+  }
+);
+
 it('路由已就绪但首页白屏，超时后不能通过', async () => {
   vi.useFakeTimers();
   const check = expect(inspectApplication('/preview/', 'home')).rejects.toThrow(

@@ -521,6 +521,20 @@ export function useEditorStep(deps: EditorStepDeps) {
       }
     }
     const initialFileId = initialEngine?.current?.value?.id;
+    const targetId = step.target || initialFileId;
+    const file = targetId && initialProject?.getFile?.(targetId);
+    // 兼容旧计划。自身文件名由项目标识确认，明确点名的源码要求仍保留。
+    if (
+      (step.type === 'vue_code' || step.type === 'diff') &&
+      file &&
+      file.id === initialFileId &&
+      file.name &&
+      step.verify?.includes(file.name) &&
+      !step.description.includes(file.name)
+    ) {
+      step = { ...step, verify: step.verify.filter((v) => v !== file.name) };
+      slot.step = step;
+    }
     // 构建步骤提示词（工具结果上下文已由后端 createMessages 从 toolContent 注入）
     let stepPrompt =
       `步骤 ${step.id}: ${step.description}\n` +
@@ -529,9 +543,8 @@ export function useEditorStep(deps: EditorStepDeps) {
       (step.toolName ? `工具: ${step.toolName}\n` : '');
 
     // 注入最新项目结构摘要（服务端 projectCache 为话题创建时快照，实时状态在此补充）
-    if (step.target && initialProject?.getFile?.(step.target)) {
-      stepPrompt +=
-        '当前文件名：' + initialProject.getFile(step.target)?.name + '\n';
+    if (step.target && file) {
+      stepPrompt += '当前文件名：' + file.name + '\n';
     }
     const projectContext = getProjectContext(
       initialEngine,

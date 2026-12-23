@@ -13,7 +13,8 @@ export async function inspectApplication(
   path: string,
   homepage: string,
   signal?: AbortSignal,
-  redirect?: string
+  redirect?: string,
+  responsive = false
 ) {
   const url = new URL(path, location.href);
   if (url.origin !== location.origin || !/^https?:$/.test(url.protocol))
@@ -33,7 +34,8 @@ export async function inspectApplication(
     let redirected = false;
     let ready = false;
     let waitingForPage = false;
-    const deadline = Date.now() + 20000;
+    let mobile = false;
+    let deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new Error('Aborted');
       const doc = frame.contentDocument;
@@ -83,11 +85,20 @@ export async function inspectApplication(
       }
       if (!visible) visibleSince = 0;
       else if (!visibleSince) visibleSince = Date.now();
-      else if (Date.now() - visibleSince >= 1000)
-        return '已重新加载应用首页，路由就绪且检测到可见内容';
+      else if (Date.now() - visibleSince >= 1000) {
+        if (!responsive || mobile)
+          return '已重新加载应用首页，路由就绪且检测到可见内容';
+        // 同一独立预览切换宽度，不重复加载应用或改变用户画布。
+        frame.style.width = '390px';
+        frame.style.height = '844px';
+        mobile = true;
+        visibleSince = 0;
+        deadline = Date.now() + 20000;
+      }
       await delay(200);
     }
     if (entered && !redirected) throw new Error('启动页未按预期跳转');
+    if (mobile && ready) throw new Error('390px 视口下应用页面没有可见内容');
     throw new Error(
       waitingForPage
         ? '内容页未挂载，请检查布局 RouterView'
@@ -128,6 +139,16 @@ export async function finalPreview(
         issues: audit.issues
       };
     if (path) {
+      const responsive =
+        project.platform === 'web' &&
+        results.some(
+          (result) =>
+            result.done &&
+            !result.error &&
+            result.turns.some((turn) =>
+              /@media\b[^{}]*\bwidth\b/i.test(turn.dsl?.css || '')
+            )
+        );
       const home =
         project.homepage || project.getPages().find((p) => !p.layout)?.id || '';
       const targets = [{ id: home, url: path, label: '首页' }];
@@ -145,7 +166,13 @@ export async function finalPreview(
           throw new Error('预览期间项目已切换');
         try {
           const redirect = audit?.redirects.get(target.id);
-          await inspectApplication(target.url, target.id, signal, redirect);
+          await inspectApplication(
+            target.url,
+            target.id,
+            signal,
+            redirect,
+            responsive
+          );
           if (redirect) target.label += '（已验证启动跳转）';
         } catch (error) {
           const message = target.label + ' ' + (error as Error).message;
@@ -162,7 +189,9 @@ export async function finalPreview(
         }
       }
       const evidence =
-        '已独立加载并检查路由和可见内容：' +
+        '已独立加载并检查路由和可见内容' +
+        (responsive ? '（1280px、390px）' : '') +
+        '：' +
         targets.map((t) => t.label).join('、');
       if (project !== engine.project.value)
         throw new Error('预览期间项目已切换');

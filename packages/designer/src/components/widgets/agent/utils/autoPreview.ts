@@ -3,12 +3,19 @@ import { HTML_TAGS } from '@vtj/renderer';
 import { delay } from '@vtj/utils';
 import type { Engine } from '../../../../framework';
 import { visualError, type VisualCheck } from './styleVerification';
+import { hiddenReason, visibilityRules } from './responsiveVisibility';
 import {
   isVisible,
   normalizeText
 } from '../../../../managers/built-in/previewValidation';
 
-type Target = { id: string; name: string; text: string; visual?: VisualCheck };
+type Target = {
+  id: string;
+  name: string;
+  text: string;
+  hint?: string;
+  visual?: VisualCheck;
+};
 type Observation = {
   status: 'passed' | 'mismatch' | 'unavailable';
   message: string;
@@ -63,7 +70,24 @@ export function previewTargets(block: BlockSchema, checks: VisualCheck[] = []) {
       if (id && fixed && (native || controls.has(name))) {
         const text =
           typeof children === 'string' ? normalizeText(children) : '';
-        if (text || controls.has(name)) required.push({ id, name, text });
+        if (text || controls.has(name)) {
+          // 只使用源码中的静态定位信息，不读取页面正文或表单值。
+          const cls = node.props?.class;
+          const label = node.props?.['aria-label'];
+          const hint = [
+            typeof cls === 'string' &&
+              cls
+                .trim()
+                .split(/\s+/)
+                .map((c) => '.' + c)
+                .join(''),
+            typeof label === 'string' && `aria-label="${label}"`
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .slice(0, 120);
+          required.push({ id, name, text, hint });
+        }
         if (native && checks.length && typeof node.props?.class === 'string') {
           const classes = node.props.class.split(/\s+/);
           for (const visual of checks) {
@@ -94,17 +118,21 @@ export function retainsTargets(original: Target[], next: Target[]) {
 function inspectRendered(
   doc: Document,
   targets: ReturnType<typeof previewTargets>,
-  refs: Record<string, unknown>
+  refs: Record<string, unknown>,
+  rules: ReturnType<typeof visibilityRules>
 ): Observation {
   const visible = new Map<string, HTMLElement>();
+  const hidden = new Map<string, HTMLElement>();
   const add = (id: string, el: HTMLElement) => {
     if (
       !visible.has(id) &&
       el?.ownerDocument === doc &&
       el.nodeType === 1 &&
-      isVisible(el)
-    )
-      visible.set(id, el);
+      el.isConnected
+    ) {
+      if (isVisible(el)) visible.set(id, el);
+      else hidden.set(id, el);
+    }
   };
   for (const el of doc.querySelectorAll<HTMLElement>('[data-vtj]')) {
     const id = el.getAttribute('data-vtj')!;
@@ -119,14 +147,30 @@ function inspectRendered(
     }
   }
   let styled = 0;
+  let conditional = 0;
+  const width = doc.defaultView?.innerWidth;
   for (const target of targets.required) {
-    const el = visible.get(target.id);
+    const el = visible.get(target.id) || hidden.get(target.id);
     const label = target.visual
       ? '.' + target.visual.name
-      : `${target.name}（${target.id}）`;
-    if (!el) return { status: 'mismatch', message: `${label} 未显示` };
+      : `${target.name}（${target.id}）${target.hint || ''}`;
+    if (!el)
+      return {
+        status: 'mismatch',
+        message: `${label} 未找到已挂载的 DOM 节点`
+      };
     if (HTML_TAGS.includes(target.name) && el.localName !== target.name) {
       return { status: 'mismatch', message: `${label} 渲染为其他元素` };
+    }
+    if (!visible.has(target.id)) {
+      const reason = hiddenReason(el, rules);
+      if (reason)
+        return {
+          status: 'mismatch',
+          message: `${label} 已挂载但未显示（视口 ${width}px，${reason}）`
+        };
+      conditional++;
+      continue;
     }
     if (target.visual) {
       const issue = visualError(el, target.visual);
@@ -148,8 +192,11 @@ function inspectRendered(
   return {
     status: 'passed',
     message:
-      `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length - styled} 项静态文字或控件` +
-      (styled ? `，${styled} 项计算样式` : '')
+      `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length - styled - conditional} 项静态文字或控件` +
+      (styled ? `，${styled} 项计算样式` : '') +
+      (conditional
+        ? `，${conditional} 项在 ${width}px 视口下按响应式规则隐藏`
+        : '')
   };
 }
 
@@ -164,6 +211,7 @@ export async function inspectPreview(
   const simulator = engine.simulator;
   const project = engine.project.value;
   const targets = previewTargets(expected, checks);
+  const rules = visibilityRules(expected.css);
   const unavailable = (message: string): Observation => ({
     status: 'unavailable',
     message
@@ -193,7 +241,7 @@ export async function inspectPreview(
         result = unavailable('预览文档不可用');
         continue;
       }
-      result = inspectRendered(doc, targets, context.__refs || {});
+      result = inspectRendered(doc, targets, context.__refs || {}, rules);
       if (result.status === 'passed') return result;
     } catch {
       return unavailable('无法读取模拟器中的预览内容');

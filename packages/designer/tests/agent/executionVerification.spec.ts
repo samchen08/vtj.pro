@@ -248,6 +248,44 @@ function simulate(outputs: string[], texts: string[]) {
 }
 
 describe('Editor 验证链', () => {
+  it.each(['diff', 'vue_code'] as const)(
+    '%s 兼容旧计划的自身文件名，提示、转换和读回只要求业务标记',
+    async (type) => {
+      const source = '<h1>新</h1>';
+      const code =
+        type === 'diff'
+          ? patch('<div>旧</div>', source)
+          : ['```vue', '<template>' + source + '</template>', '```'].join('\n');
+      const { engine, run, slots, streamCompletion } = simulate([code], ['新']);
+      Object.assign(engine.project.value, {
+        getFile: () => ({ id: 'page', name: 'SiteNavbar' })
+      });
+      const step = { ...edit, type, verify: ['SiteNavbar', '新'] };
+      expect((await run(step)).error).toBeNull();
+      expect(streamCompletion).toHaveBeenCalledOnce();
+      expect(slots[0].turns[0].prompt).toContain('当前文件名：SiteNavbar');
+      expect(slots[0].turns[0].prompt).toContain('：["新"]');
+      expect(slots[0].verification?.evidence).toContain('已核对 新');
+      expect(step.verify).toEqual(['SiteNavbar', '新']);
+    }
+  );
+
+  it.each([
+    ['MarketingHome', '组装营销首页'],
+    ['SiteNavbar', '显式声明 SiteNavbar 组件名称']
+  ])('仍要求 %s 中的引用或明确声明的标记', async (name, description) => {
+    const code = patch('<div>旧</div>', '<h1>新</h1>');
+    const { engine, run, slots, requestApproval } = setup([code, code]);
+    Object.assign(engine.project.value, {
+      getFile: () => ({ id: 'page', name })
+    });
+    await run({ ...edit, description, verify: ['SiteNavbar', '新'] });
+    expect(slots[0].turns[1].prompt).toContain(
+      '缺少要求的源码标记：SiteNavbar'
+    );
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
   it('转换保留样式但保存后丢失时不能报告成功', async () => {
     const source = '<style>.gpu__face {background:red}</style>';
     const { engine, run, slots } = setup([patch('<div>旧</div>', source)]);
