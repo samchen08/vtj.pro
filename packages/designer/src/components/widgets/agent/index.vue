@@ -224,7 +224,7 @@
     type Settings,
     type ToolContext
   } from '../../../framework';
-  import { TOOL_CONFIGS } from '../../../managers';
+  import { widgetManager, TOOL_CONFIGS } from '../../../managers';
   import { Item, Panel } from '../../shared';
   import { useOpenApi } from '../../hooks';
   import LoginTip from './login-tip.vue';
@@ -416,6 +416,10 @@
     retrySummary,
     resumeEditorPlan
   } = useArchitectPlan({
+    getPreviousRound: (round) => {
+      const rounds = conversationRounds.value;
+      return rounds[rounds.indexOf(round) - 1];
+    },
     streamCompletion,
     postChat,
     saveChat,
@@ -423,6 +427,7 @@
     saveTrace,
     setStatus,
     getEngine,
+    getPreviewPath: widgetManager.get('Agent')?.props?.getPreviewPath,
     executeEditorStep
   });
 

@@ -14,30 +14,37 @@ function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+const blockedKeys = new Set(['__proto__', 'prototype', 'constructor']);
+
+/** 只允许点号属性和数字下标，不解析任意 JS 表达式。 */
+function resultPath(path: string) {
+  const segments = path.replace(/\[(\d+)\](?=\.|\[|$)/g, '.$1').split('.');
+  if (segments[0] !== 'result' || segments.length < 2) return;
+  for (const key of segments.slice(1)) {
+    if (blockedKeys.has(key) || !/^([A-Za-z_$][\w$]*|\d+)$/.test(key)) return;
+  }
+  return segments;
+}
+
 export function isStepResultRef(value: unknown): value is StepResultRef {
-  if (!isObject(value) || !isObject(value.$ref)) return false;
-  if (!hasText(value.$ref.stepId) || !hasText(value.$ref.path)) return false;
-  const segments = value.$ref.path.split('.');
-  const blocked = new Set(['__proto__', 'prototype', 'constructor']);
   return (
-    segments[0] === 'result' &&
-    segments.length > 1 &&
-    segments
-      .slice(1)
-      .every(
-        (segment) =>
-          !blocked.has(segment) &&
-          (/^[A-Za-z_$][\w$]*$/.test(segment) || /^\d+$/.test(segment))
-      )
+    isObject(value) &&
+    isObject(value.$ref) &&
+    hasText(value.$ref.stepId) &&
+    hasText(value.$ref.path) &&
+    !!resultPath(value.$ref.path)
   );
 }
 
 function getPath(value: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((current, key) => {
+  return resultPath(path)?.reduce<unknown>((current, key) => {
     if (Array.isArray(current) && /^\d+$/.test(key)) {
       return current[Number(key)];
     }
-    return isObject(current) ? current[key] : undefined;
+    return isObject(current) &&
+      Object.prototype.hasOwnProperty.call(current, key)
+      ? current[key]
+      : undefined;
   }, value);
 }
 

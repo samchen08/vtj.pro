@@ -81,6 +81,21 @@ describe('useAgentApi', () => {
     expect(openApi.cancelChat).toHaveBeenCalledWith(chat2);
   });
 
+  it('保存 Pending 调用期间仍能取消审批中的工具', async () => {
+    const openApi = createOpenApi();
+    const api = useAgentApi(openApi);
+    openApi.postChat = vi.fn(async () => ({ chat: { id: 'c1' } }));
+    await api.postChat({ prompt: 'p' } as any);
+    await api.saveChat({
+      id: 'c1',
+      topicId: 't',
+      userId: 'u',
+      status: 'Pending'
+    });
+    api.cancelActiveChat();
+    expect(openApi.cancelChat).toHaveBeenCalledOnce();
+  });
+
   it('saveChat 成功后移出追踪，中止时不再误标已完成 chat', async () => {
     const openApi = createOpenApi();
     const api = useAgentApi(openApi);

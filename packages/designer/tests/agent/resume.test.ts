@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { isResumeIntent } from '../../src/components/widgets/agent/utils/resume';
+import {
+  isDiagnosticQuestion,
+  isResumeIntent
+} from '../../src/components/widgets/agent/utils/resume';
+
+describe('追问与执行意图区分', () => {
+  it.each([
+    '上一个任务怎么失败了',
+    '继续分析上一轮失败原因，不要修改',
+    '为什么报错？怎么修复？',
+    '刚才执行到哪一步了',
+    '执行到哪一步了？',
+    '执行失败是什么原因？',
+    '任务进展如何？',
+    '上一步是什么状态？',
+    '请解释刚才的错误'
+  ])('仅回答 %s', (text) => {
+    expect(isDiagnosticQuestion(text)).toBe(true);
+    expect(isResumeIntent(text)).toBe(false);
+  });
+
+  it.each([
+    '解释失败原因并修复',
+    '为什么报错？请帮我修好',
+    '继续执行上次失败的任务',
+    '创建一个显示失败原因的页面',
+    '给订单增加失败状态'
+  ])('保留明确的执行请求 %s', (text) => {
+    expect(isDiagnosticQuestion(text)).toBe(false);
+  });
+});
 
 describe('isResumeIntent', () => {
   it('识别日志场景原文：继续执行上一轮没完成的计划', () => {

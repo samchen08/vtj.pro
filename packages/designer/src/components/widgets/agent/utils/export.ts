@@ -4,11 +4,20 @@
  */
 import type {
   ConversationRound,
+  EditorStepResult,
   ExportData,
   ExportedStep,
   ExportedTurn,
   ExportRound
 } from '../types/agent';
+
+function stepError(step: EditorStepResult) {
+  if (step.error || !step.done) return step.error || null;
+  if (step.verification?.passed === false)
+    return step.verification.errors.join('，') || '验证失败';
+  const last = step.turns?.[step.turns.length - 1]?.toolResult;
+  return last?.success === false ? last.error || '工具执行失败' : null;
+}
 
 /** 从轮次数据推导错误信息 */
 export function deriveError(r: ConversationRound): string | undefined {
@@ -19,11 +28,13 @@ export function deriveError(r: ConversationRound): string | undefined {
     return 'Architect 未返回有效计划 JSON';
   }
   const stepErrors = r.editorResults
-    .filter((s) => s.error)
-    .map((s) => `步骤「${s.step?.description || s.stepIdx}」: ${s.error}`);
+    .filter(stepError)
+    .map((s) => `步骤「${s.step?.description || s.stepIdx}」: ${stepError(s)}`);
   if (stepErrors.length > 0) {
     return stepErrors.join('；');
   }
+  if (r.finalVerification?.passed === false)
+    return r.summaryError || r.finalVerification.errors.join('；');
   return undefined;
 }
 
@@ -45,18 +56,19 @@ export function exportConversation(
       const round: ExportRound = {
         userMessage: r.userMessage,
         architectRecords: r.architectRecords,
+        finalVerification: r.finalVerification,
         steps: r.editorResults.map(
           (step): ExportedStep => ({
             index: step.stepIdx,
             stepId: step.step?.id || '',
             description: step.step?.description || '',
             type: step.step?.type || '',
-            status: step.error
+            status: stepError(step)
               ? 'failed'
               : step.done
                 ? 'completed'
                 : 'executing',
-            error: step.error || null,
+            error: stepError(step),
             verification: step.verification,
             turns: (step.turns || []).map((turn): ExportedTurn => {
               const t: ExportedTurn = {

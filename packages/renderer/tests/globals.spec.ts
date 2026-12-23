@@ -115,6 +115,17 @@ describe('initRuntimeGlobals', () => {
     ).not.toThrow();
   });
 
+  test.each(['(app) => {}', '() => []', 'async () => ({})', '() => false'])(
+    '设计模式拒绝错误的 Axios 返回值 %s',
+    (value) => {
+      const options = createOptions({ mode: ContextMode.Design });
+      expect(() =>
+        initRuntimeGlobals({ axios: { type: 'JSFunction', value } }, options)
+      ).toThrow('必须同步返回请求配置对象');
+      expect(options.adapter.request.setConfig).not.toHaveBeenCalled();
+    }
+  );
+
   test('sets axios config when provided', () => {
     const options = createOptions();
     initRuntimeGlobals(
@@ -358,5 +369,54 @@ describe('initRuntimeGlobals', () => {
     expect(() =>
       initRuntimeGlobals({ enhance: {} as any }, options)
     ).not.toThrow();
+  });
+});
+
+describe('全局函数错误来源', () => {
+  test.each([
+    'store',
+    'axios',
+    'request',
+    'response',
+    'access',
+    'beforeEach',
+    'afterEach'
+  ])('定位 %s 的编译错误', (field) => {
+    const errorHandler = vi.fn();
+    vi.stubGlobal('__simulator__', { engine: { provider: { errorHandler } } });
+    const options = createOptions({
+      library: { Pinia: { createPinia: vi.fn() } }
+    });
+    const value = '() => {';
+    try {
+      expect(() =>
+        initRuntimeGlobals({ [field]: { type: 'JSFunction', value } }, options)
+      ).toThrow();
+      expect(errorHandler).toHaveBeenCalledOnce();
+      expect(errorHandler.mock.calls[0][0]).toMatchObject({
+        name: 'SyntaxError',
+        info: value,
+        origin: { source: 'global', field }
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  test('异步拦截器拒绝时报告来源并保留原始异常', async () => {
+    const errorHandler = vi.fn();
+    vi.stubGlobal('__simulator__', { engine: { provider: { errorHandler } } });
+    const options = createOptions();
+    const value = 'async () => {throw new Error("拦截失败")}';
+    try {
+      initRuntimeGlobals({ request: { type: 'JSFunction', value } }, options);
+      const request = options.adapter.request.useRequest.mock.calls[0][0];
+      await expect(request({})).rejects.toThrow('拦截失败');
+      expect(errorHandler.mock.calls[0][0]).toMatchObject({
+        message: '拦截失败',
+        origin: { source: 'global', field: 'request' }
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

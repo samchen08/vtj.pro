@@ -30,7 +30,11 @@ import {
   styleToJson,
   mergeClass
 } from './utils';
-import type { CSSRules } from './style';
+import {
+  extractNodeClass,
+  type CSSRules,
+  type NodeStyleResolver
+} from './style';
 import { htmlToNodes } from './html';
 import { type ImportStatement } from './scripts';
 
@@ -38,7 +42,7 @@ let __slots: BlockSlot[] = [];
 let __context: Record<string, Set<string>> = {};
 let __handlers: Record<string, JSFunction> = {};
 let __directives: Record<string, JSExpression> = {};
-let __styles: CSSRules = {};
+let __styles: CSSRules | NodeStyleResolver = {};
 let __platform: PlatformType = 'web';
 let __imports: ImportStatement[] = [];
 let __resolveSchemaImport: ((source: string) => string | undefined) | undefined;
@@ -48,7 +52,7 @@ export interface ParseTemplateOptions {
   platform: PlatformType;
   imports?: ImportStatement[];
   handlers?: Record<string, JSFunction>;
-  styles?: CSSRules;
+  styles?: CSSRules | NodeStyleResolver;
   directives?: Record<string, JSExpression>;
   resolveSchemaImport?: (source: string) => string | undefined;
   componentDefines?: Record<string, NodeFrom>;
@@ -113,19 +117,35 @@ function pickSlot(node: NodeSchema) {
   }
 }
 
-function getProps(nodes: Array<AttributeNode | DirectiveNode>) {
+function getProps(nodes: Array<AttributeNode | DirectiveNode>, name: string) {
   const props: NodeProps = {};
   for (const item of nodes) {
     // 普通属性
     if (item.type === NodeTypes.ATTRIBUTE) {
       if (item.name === 'class') {
         const classValue = item.value?.content || '';
-        const classRegex = /[\w]+_[\w]{5,}/;
-        const selector = classValue.match(classRegex)?.[0] || '';
-        const classes = classValue.split(' ').filter((n) => n !== selector);
-        const style = __styles[`.${selector}`];
-        if (style) {
-          props.style = style;
+        const classes = classValue.split(/\s+/).filter(Boolean);
+        // 出码器也会为内联样式追加节点类名，避免重复追加或覆盖内联样式。
+        const hasInlineStyle = nodes.some((prop) =>
+          prop.type === NodeTypes.ATTRIBUTE
+            ? prop.name === 'style'
+            : prop.name === 'bind' &&
+              prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
+              prop.arg.content === 'style'
+        );
+        if (hasInlineStyle) {
+          extractNodeClass(classes, name);
+        } else {
+          for (const [index, token] of classes.entries()) {
+            const style =
+              typeof __styles === 'function'
+                ? __styles(name, token)
+                : __styles[`.${token}`];
+            if (!style) continue;
+            props.style = style;
+            classes.splice(index, 1);
+            break;
+          }
         }
         if (classes.length) {
           props.class = classes.join(' ');
@@ -401,8 +421,8 @@ function getNodeId(node: ElementNode | TemplateChildNode) {
     for (const prop of props) {
       if (prop.name === 'class') {
         const content: string = (prop as any).value?.content || '';
-        const clsRegex = new RegExp(`${tag}_\(\[\\w\]\+\)`);
-        id = content.match(clsRegex)?.[1] || '';
+        const name = formatTagName(tag, __platform);
+        id = extractNodeClass(content.split(/\s+/), name) || id;
       } else if (prop.type === NodeTypes.DIRECTIVE && prop.name === 'on') {
         const arg = prop.arg?.loc?.source || '';
         const content = prop.exp?.loc?.source || '';
@@ -466,7 +486,7 @@ function createNodeSchema(
   parent?: NodeSchema,
   scope?: ForNode
 ) {
-  const props = getProps(node.props);
+  const props = getProps(node.props, formatTagName(node.tag, __platform));
   const dynamicName =
     node.tag === 'component' && isJSExpression(props.is)
       ? props.is.value

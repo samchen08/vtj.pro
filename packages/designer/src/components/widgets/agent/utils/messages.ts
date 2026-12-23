@@ -107,7 +107,9 @@ export const Messages = {
     type: 'danger'
   }),
   summaryFailed: (message: string): AgentStatusMessage => ({
-    text: `总结生成失败: ${message}`,
+    text: message.startsWith('最终预览失败')
+      ? message
+      : `总结生成失败: ${message}`,
     type: 'danger'
   }),
   cancelledWithProgress: (done: number, total: number): AgentStatusMessage => ({

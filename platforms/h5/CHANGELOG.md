@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.16](https://gitee.com/newgateway/vtj/compare/@vtj/h5@0.20.15...@vtj/h5@0.20.16) (2026-12-23)
+
+**Note:** Version bump only for package @vtj/h5
+
+
+
+
+
 ## [0.20.15](https://gitee.com/newgateway/vtj/compare/@vtj/h5@0.20.14...@vtj/h5@0.20.15) (2026-12-21)
 
 **Note:** Version bump only for package @vtj/h5

@@ -6,6 +6,52 @@ import {
 } from '../../src/components/widgets/agent/utils/plan';
 
 describe('parsePlanOutput', () => {
+  it('接受列表结果下标引用、补全依赖，并指出非法路径', () => {
+    const registry = new ToolRegistry();
+    registry.register({
+      name: 'getBlocks',
+      description: '读取区块',
+      parameters: [],
+      handler: async () => []
+    });
+    registry.register({
+      name: 'active',
+      description: '打开区块',
+      parameters: [{ name: 'id', type: 'string', required: true }],
+      handler: async () => true
+    });
+    const parse = (path: string) =>
+      parsePlanOutput(
+        JSON.stringify({
+          intent: '定位区块',
+          safety: 'write',
+          steps: [
+            {
+              id: 'step_1',
+              type: 'tool_call',
+              toolName: 'getBlocks',
+              description: '读取区块',
+              parameters: []
+            },
+            {
+              id: 'step_2',
+              type: 'tool_call',
+              toolName: 'active',
+              description: '打开区块',
+              parameters: [{ $ref: { stepId: 'step_1', path } }]
+            }
+          ]
+        }),
+        registry
+      );
+    expect(parse('result[0].id').plan?.steps[1].dependsOn).toEqual(['step_1']);
+    const invalid = parse('result[-1].id');
+    expect(invalid.plan).toBeNull();
+    expect(invalid.error).toContain('result[-1].id');
+    expect(invalid.error).toContain('result.0.id');
+    expect(invalid.issues).toHaveLength(1);
+  });
+
   it('将服务端协议步骤类型 code 归一化为 vue_code', () => {
     const { plan } = parsePlanOutput(
       JSON.stringify({

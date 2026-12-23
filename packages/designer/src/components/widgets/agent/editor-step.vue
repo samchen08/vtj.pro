@@ -175,6 +175,15 @@
       !verification.errors.includes(error || '')
     )
       return error;
+    const origin = verification.origin;
+    if (origin) {
+      const label =
+        origin.source === 'api'
+          ? `接口 ${origin.name} 的模拟数据模板`
+          : `全局配置 ${origin.field}`;
+      return `${label}出错，请展开详情查看原因。`;
+    }
+    if (error?.startsWith('连续两次')) return error.split('\n')[0];
     return (
       {
         source: '修改未能确认，请展开详情查看原因。',

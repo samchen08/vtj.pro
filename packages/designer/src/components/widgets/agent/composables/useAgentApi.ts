@@ -58,8 +58,8 @@ export function useAgentApi(openApi: AgentOpenApi) {
     trackActiveChat(unwrapOpenApi<any>(await openApi.postChat(body)));
   const saveChat = async (body: SaveChatBody) => {
     const result = unwrapOpenApi<any>(await openApi.saveChat(body));
-    // 保存成功即视为该 chat 已完成，移出活动追踪（中止时不再误标 Canceled）
-    if (body.id) {
+    // 工具审批和写入验证期间仍可取消，只有终态才移出追踪。
+    if (body.id && body.status !== 'Pending') {
       activeChats.forEach((chat) => {
         if (chat?.id === body.id) activeChats.delete(chat);
       });

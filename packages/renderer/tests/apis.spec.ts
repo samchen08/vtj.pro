@@ -424,3 +424,35 @@ describe('mockApi handler callback', () => {
     expect(mockFn).toHaveBeenCalledTimes(2);
   });
 });
+
+test('无效模拟函数保留拦截，报告接口名称与模板字段', () => {
+  const errorHandler = vi.fn();
+  vi.stubGlobal('__simulator__', { engine: { provider: { errorHandler } } });
+  const mock = vi.fn();
+  const value = '(req) => { return { data: { series: [] } }';
+  try {
+    mockApi(
+      { mock },
+      {
+        id: 'sales',
+        name: 'getSalesChart',
+        url: '/chart',
+        mock: true,
+        mockTemplate: { type: 'JSFunction', value }
+      }
+    );
+    expect(errorHandler).toHaveBeenCalledOnce();
+    expect(errorHandler.mock.calls[0][0]).toMatchObject({
+      name: 'SyntaxError',
+      info: value,
+      origin: {
+        source: 'api',
+        name: 'getSalesChart',
+        field: 'mockTemplate.value'
+      }
+    });
+    expect(mock.mock.calls[0][2]({ url: '/chart' })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

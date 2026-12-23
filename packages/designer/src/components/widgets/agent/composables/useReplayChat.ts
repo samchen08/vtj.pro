@@ -233,7 +233,11 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
           (parsedOutput.type === 'tool_call'
             ? parsedOutput.tool?.parameters
             : undefined);
-        if (toolInfo.result !== undefined || toolInfo.error) {
+        if (
+          toolInfo.result !== undefined ||
+          toolInfo.error ||
+          toolInfo.success !== undefined
+        ) {
           turn.toolResult = {
             success: toolInfo.success ?? chat.status === 'Success',
             result: toolInfo.result,
@@ -263,7 +267,7 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
     // 拼接所有 attempt 的 reasoning
     const allReasoning = group.map((c) => c.reasoning || '').join('');
     const latestChat = group[group.length - 1];
-    const verification = parseToolInfo(latestChat).verification;
+    const { verification, success, error } = parseToolInfo(latestChat);
     // 中断/取消的步骤标记 aborted 槽位（与执行期 cancelResult 语义一致），
     // 供刷新后断点恢复定位（resumeEditorPlan 依赖 last?.aborted）
     const aborted = latestChat?.status === 'Canceled';
@@ -276,10 +280,14 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
       verification,
       error:
         verification?.passed === false
-          ? verification.errors.join('\n')
-          : latestChat?.status && latestChat.status !== 'Success'
-            ? latestChat.message || Messages.replayStepFailed.text
-            : null,
+          ? verification.errors.join('\n') ||
+            error ||
+            Messages.replayStepFailed.text
+          : success === false && !aborted
+            ? error || latestChat.message || Messages.replayStepFailed.text
+            : latestChat?.status && latestChat.status !== 'Success'
+              ? latestChat.message || Messages.replayStepFailed.text
+              : null,
       done: true,
       aborted: aborted || undefined,
       turns,
@@ -454,6 +462,15 @@ function buildRound(chats: ChatRecord[]): ConversationRound | null {
     ) {
       round.architectError = architectChat.message || Messages.planInvalid.text;
     }
+    // 新版校验器可能接受旧的失败计划，回放时仍以当时保存的终态为准。
+    if (
+      !editorChats.length &&
+      (architectChat.status === 'Failed' || architectChat.status === 'Error')
+    ) {
+      round.architectPlan = null;
+      round.architectAnswer = '';
+      round.architectError = architectChat.message || round.architectError;
+    }
   } else if (singleChat) {
     // 单代理模式
     round.userMessage = stripFileDescBlocks(singleChat.prompt || '');
@@ -466,6 +483,18 @@ function buildRound(chats: ChatRecord[]): ConversationRound | null {
 
   // 构建 editor results
   round.editorResults = buildEditorResults(editorChats);
+
+  // 验收后的追加步骤随 editor chat 保存，初始 Architect 输出不含这些步骤。
+  const steps = round.architectPlan?.steps;
+  if (steps) {
+    for (const { step } of round.editorResults) {
+      if (
+        step.id.startsWith('final_fix_') &&
+        !steps.some((item) => item.id === step.id)
+      )
+        steps.push(step);
+    }
+  }
 
   // 处理 summary
   if (summaryChat) {

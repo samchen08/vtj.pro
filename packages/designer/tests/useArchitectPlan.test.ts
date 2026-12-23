@@ -101,6 +101,61 @@ function planStreamResult(): StreamCompletionResult {
 }
 
 describe('useArchitectPlan.executeArchitectPlan', () => {
+  it('模型重复提交写计划时按现有失败记录回答，保存只读结果供回放', async () => {
+    const deps = createDeps({
+      getPreviousRound: () =>
+        createRound({ architectError: 'active 参数不合法' }),
+      streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+        onChunk(PLAN_JSON);
+        return planStreamResult();
+      })
+    });
+    const prompt = '上一个任务怎么失败了';
+    const round = createRound({ userMessage: prompt });
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      prompt,
+      round
+    );
+    expect(deps.executeEditorStep).not.toHaveBeenCalled();
+    expect(round.architectAnswer).toContain('未执行任何编辑步骤');
+    expect(round.architectAnswer).toContain('active 参数不合法');
+    const saved = deps.saveChat.mock.calls[1][0];
+    expect(saved.status).toBe('Success');
+    expect(JSON.parse(saved.content)).toMatchObject({
+      steps: [],
+      safety: 'readonly'
+    });
+  });
+
+  it('追问失败原因时拦截写入计划，只接受纠正后的回答', async () => {
+    const outputs = [PLAN_JSON, '{"answer":"规划校验失败，未执行写入。"}'];
+    const deps = createDeps({
+      streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+        onChunk(outputs.shift());
+        return planStreamResult();
+      })
+    });
+    const prompt = '上一个任务怎么失败了';
+    const round = createRound({ userMessage: prompt });
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      prompt,
+      round
+    );
+    expect(deps.executeEditorStep).not.toHaveBeenCalled();
+    expect(round.architectAnswer).toContain('规划校验失败');
+    expect(round.architectRecords?.[0].error).toContain('answer');
+    expect(round.architectPlan?.steps).toEqual([]);
+    expect(round.checkpointId).toBeUndefined();
+  });
+
   it('合并写入后的例行刷新并重定向依赖，存储、执行与回放计划一致', async () => {
     const original = {
       intent: '创建两个页面',
@@ -265,6 +320,70 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
       tokens: 20
     });
     expect(deps.statusText.value).toContain('已自动重试 1 次');
+  });
+
+  it('续作时在任何写入前汇总资源重名并拒绝仍冲突的重试计划', async () => {
+    const plan = JSON.stringify({
+      intent: '完善',
+      safety: 'write',
+      steps: ['Splash', 'post-card', 'NewBlock', 'new-block'].map(
+        (name, i) => ({
+          id: 's' + i,
+          type: 'tool_call',
+          description: '新建' + name,
+          toolName: i ? 'createBlock' : 'createPage',
+          parameters: [{ name }]
+        })
+      )
+    });
+    const project = {
+      getPages: () => [{ name: 'Splash', id: 'splash-id' }],
+      blocks: [{ name: 'PostCard', id: 'post-id' }]
+    };
+    const deps = createDeps({
+      getEngine: () => ({ project: { value: project } }),
+      streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+        onChunk(plan);
+        return planStreamResult();
+      })
+    });
+    const round = createRound();
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      '完善',
+      round
+    );
+    expect(deps.executeEditorStep).not.toHaveBeenCalled();
+    expect(deps.streamCompletion).toHaveBeenCalledTimes(2);
+    expect(round.architectRecords?.[0].error).toMatch(
+      /splash-id.*post-id.*重复创建.*active/
+    );
+  });
+
+  it('项目在规划时切换，拒绝向新项目提交旧计划', async () => {
+    const project = { value: { id: 'original' } };
+    const deps = createDeps({
+      getEngine: () => ({ project }),
+      streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+        project.value = { id: 'other' };
+        onChunk(PLAN_JSON);
+        return planStreamResult();
+      })
+    });
+    const round = createRound();
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      '创建页面',
+      round
+    );
+    expect(round.architectError).toContain('项目已切换');
+    expect(deps.executeEditorStep).not.toHaveBeenCalled();
   });
 
   it('sends every validation issue to the architect retry', async () => {
@@ -916,5 +1035,189 @@ describe('useArchitectPlan.resumeEditorPlan', () => {
       resumeEditorPlan('topic', 'user', 'trace-resume', '消息', round)
     ).rejects.toThrow('没有可恢复的计划');
     expect(deps.executeEditorStep).not.toHaveBeenCalled();
+  });
+});
+
+describe('最终应用预览', () => {
+  it('先通过页面预览再写全局配置，独立预览失败必须撤销成功判定；重试总结重新验收', async () => {
+    const steps: PlanResult['steps'] = [
+      { id: 's21', type: 'vue_code', description: '生成首页' },
+      {
+        id: 's26',
+        type: 'tool_call',
+        toolName: 'setGlobalAxios',
+        description: '写入全局请求'
+      }
+    ];
+    const round = createRound({
+      architectPlan: { intent: '生成应用', safety: 'write', steps },
+      editorResults: steps.map((step, stepIdx) => ({
+        step,
+        stepIdx,
+        done: true,
+        error: null,
+        turns: [],
+        content: '',
+        reasoning: '',
+        verification: {
+          stage: stepIdx ? 'runtime' : 'preview',
+          passed: true,
+          errors: [],
+          duration: 1
+        }
+      }))
+    });
+    const getPreviewPath = vi.fn(() => '/web/demo/preview/#/');
+    const project = { homepage: 'home', getPages: () => [{ id: 'home' }] };
+    const deps = createDeps({
+      getEngine: () => ({ project: { value: project } }),
+      getPreviewPath
+    });
+    const { resumeEditorPlan, retrySummary } = useArchitectPlan(deps);
+    vi.useFakeTimers();
+    try {
+      const run = resumeEditorPlan('topic', 'user', 'trace', '消息', round);
+      const frame = document.querySelector('iframe')!;
+      frame.contentDocument!.write('<html><body></body></html>');
+      frame.contentDocument!.documentElement.dataset.vtjError = '初始化异常';
+      await vi.advanceTimersByTimeAsync(200);
+      await run;
+      expect(round.summaryError).toContain('最终预览失败');
+      expect(deps.postChat).not.toHaveBeenCalled();
+      expect(deps.saveTrace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          finalStatus: 'failed',
+          verificationPassed: false,
+          errorCategory: 'preview'
+        })
+      );
+      expect(document.querySelector('iframe')).toBeNull();
+      const retry = retrySummary('topic', 'user', 'trace2', '消息', round);
+      const doc = document.querySelector('iframe')!.contentDocument!;
+      doc.write('<html><body></body></html>');
+      doc.documentElement.dataset.vtjPage = 'home';
+      doc.body.innerHTML = '<div data-v-app><h1>首页</h1></div>';
+      doc.querySelector('h1')!.getBoundingClientRect = () =>
+        new DOMRect(0, 0, 120, 36);
+      await vi.advanceTimersByTimeAsync(1400);
+      await retry;
+      expect(getPreviewPath).toHaveBeenCalledTimes(2);
+      expect(deps.saveTrace).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          finalStatus: 'completed',
+          verificationPassed: true
+        })
+      );
+      expect(document.querySelector('iframe')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('最终验收后重新规划', () => {
+  it.each(['成功', '仍失败', '拒绝', '取消'])('修复%s', async (outcome) => {
+    const page = { id: 'home', name: 'Home', routePath: '/page/home' };
+    const project = {
+      homepage: 'home',
+      getPages: () => [page],
+      getFile: () => page,
+      toDsl: () => ({})
+    };
+    let path = '/page/bad';
+    const service = {
+      getFile: async () => ({ id: 'home', nodes: [{ props: { to: path } }] })
+    };
+    const step: PlanResult['steps'][number] = {
+      id: 's1',
+      type: 'vue_code',
+      description: '首页'
+    };
+    const round = createRound({
+      architectPlan: { intent: '创建应用', safety: 'write', steps: [step] },
+      editorResults: [
+        {
+          step,
+          stepIdx: 0,
+          content: '',
+          reasoning: '',
+          done: true,
+          error: null,
+          turns: [
+            {
+              turn: 0,
+              type: 'vue_code',
+              reasoning: '',
+              content: '',
+              dsl: { id: 'home' }
+            }
+          ]
+        }
+      ]
+    });
+    const abort = new AbortController();
+    const deps = createDeps({
+      getEngine: () => ({ project: { value: project }, service }),
+      getPreviewPath: () => '/preview/#/',
+      executeEditorStep: vi.fn(async (_t, _u, fix, i) => {
+        if (outcome === '取消') abort.abort();
+        if (fix.type === 'diff' && outcome === '成功') path = '/page/home';
+        const error = outcome === '拒绝' ? '用户拒绝执行' : null;
+        round.editorResults.push({
+          step: fix,
+          stepIdx: i,
+          done: true,
+          error,
+          turns: [],
+          content: '',
+          reasoning: ''
+        });
+        return { error, tokens: 4, duration: 1, content: '' };
+      })
+    });
+    vi.useFakeTimers();
+    try {
+      const run = useArchitectPlan(deps).resumeEditorPlan(
+        'topic',
+        'u',
+        'trace',
+        '消息',
+        round,
+        abort.signal
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      if (outcome === '成功') {
+        const doc = document.querySelector('iframe')!.contentDocument!;
+        doc.write(
+          '<html><body><div data-v-app><button>已修复</button></div></body></html>'
+        );
+        doc.documentElement.dataset.vtjPage = 'home';
+        doc.querySelector('button')!.getBoundingClientRect = () =>
+          new DOMRect(0, 0, 100, 30);
+        await vi.advanceTimersByTimeAsync(1500);
+      }
+      await run;
+      expect(round.architectPlan?.steps.map((s) => s.type)).toEqual([
+        'vue_code',
+        'tool_call',
+        'diff'
+      ]);
+      expect(deps.executeEditorStep).toHaveBeenCalledTimes(
+        ['拒绝', '取消'].includes(outcome) ? 1 : 2
+      );
+      expect(deps.postChat).toHaveBeenCalledTimes(outcome === '成功' ? 1 : 0);
+      if (outcome === '取消') expect(deps.saveTrace).not.toHaveBeenCalled();
+      else {
+        const trace = deps.callLog.find(([name]) => name === 'saveTrace')![1];
+        expect(trace.finalStatus).toBe(
+          outcome === '成功' ? 'completed' : 'failed'
+        );
+        expect(trace.stepsJson[0].content).toContain('/page/bad');
+        if (outcome !== '拒绝')
+          expect(trace.verificationPassed).toBe(outcome === '成功');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
