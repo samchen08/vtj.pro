@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.16](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.15...@vtj/designer@0.20.16) (2026-12-23)
+
+
+### Features
+
+* **agent:** 优化编辑步骤执行与最终预览验收流程 ([32eaa83](https://gitee.com/newgateway/vtj/commits/32eaa83a0de90e1a08fd03d7fd01b701ec12b282))
+* **agent:** 支持响应式预览并兼容旧文件名验证逻辑 ([daade11](https://gitee.com/newgateway/vtj/commits/daade11edd3da799f5b41c4f50eedb5adfce60f8))
+
+
+
+
+
 ## [0.20.15](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.14...@vtj/designer@0.20.15) (2026-12-21)
 
 
