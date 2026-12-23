@@ -14,6 +14,7 @@ import type {
   AgentTopicBody,
   AgentChatBody
 } from '../types/agent';
+import { creationIssue, planningMeta } from '../utils/application';
 import { stripFileDescBlocks } from '../utils/filePrompt';
 import { pickChat, pickTopic } from '../utils/response';
 import { Messages } from '../utils/messages';
@@ -247,7 +248,22 @@ export function useDualAgent(
         lastRound.editorResults.some((r) => r.error) ||
         !!lastRound.summaryError ||
         !!lastRound.architectError;
-      if (hasBreakpoint || hasFailure) {
+      // 旧话题中的重名失败必须结合现状重新规划，原样重试仍会冲突。
+      const conflict = lastRound.editorResults.some((item) => {
+        if (!item.error || !/已(?:经)?存在/.test(item.error)) return false;
+        const last = item.turns[item.turns.length - 1];
+        return creationIssue(
+          [
+            {
+              ...item.step,
+              toolName: last?.toolAction || item.step.toolName,
+              parameters: last?.toolParams || item.step.parameters
+            }
+          ],
+          getEngine()?.project.value
+        );
+      });
+      if ((hasBreakpoint || hasFailure) && !conflict) {
         setStatus(Messages.resumingFromPrompt);
         await (hasFailure ? retryLastRound('续跑') : resumeLastRound());
         return;
@@ -260,6 +276,7 @@ export function useDualAgent(
 
       const chatBody: AgentChatBody = {
         topicId: tid,
+        stepMeta: planningMeta(getEngine()?.project.value),
         prompt: finalPrompt,
         agent: 'architect',
         source: '',
@@ -385,7 +402,8 @@ export function useDualAgent(
         context.traceId,
         round.promptSent || round.userMessage,
         round,
-        signal
+        signal,
+        true
       );
     });
   }

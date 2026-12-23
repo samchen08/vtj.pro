@@ -1,7 +1,7 @@
 {
   "name": "@vtj/designer",
   "private": false,
-  "version": "0.20.15",
+  "version": "0.20.16",
   "type": "module",
   "keywords": [
     "低代码引擎",
@@ -35,12 +35,14 @@
     "@vtj/utils": "workspace:~",
     "@vue/devtools-core": "~8.0.2",
     "@vue/devtools-kit": "~8.0.2",
+    "acorn": "~8.18.0",
     "highlight.js": "~11.11.1",
     "hotkeys-js": "~3.13.15",
     "html2canvas": "~1.4.1",
     "marked": "~17.0.1",
     "mockjs": "~1.1.0",
-    "monaco-editor": "~0.55.0"
+    "monaco-editor": "~0.55.0",
+    "postcss": "~8.5.26"
   },
   "devDependencies": {
     "@types/mockjs": "~1.0.10",

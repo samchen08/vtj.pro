@@ -2,12 +2,20 @@ import type { BlockSchema, NodeSchema } from '@vtj/core';
 import { HTML_TAGS } from '@vtj/renderer';
 import { delay } from '@vtj/utils';
 import type { Engine } from '../../../../framework';
+import { visualError, type VisualCheck } from './styleVerification';
+import { hiddenReason, visibilityRules } from './responsiveVisibility';
 import {
   isVisible,
   normalizeText
 } from '../../../../managers/built-in/previewValidation';
 
-type Target = { id: string; name: string; text: string };
+type Target = {
+  id: string;
+  name: string;
+  text: string;
+  hint?: string;
+  visual?: VisualCheck;
+};
 type Observation = {
   status: 'passed' | 'mismatch' | 'unavailable';
   message: string;
@@ -36,7 +44,7 @@ function intentionallyHidden({ name, props, invisible }: NodeSchema) {
 
 // 只断言从 DSL 可以确定的可见内容。条件分支、循环和自定义插槽按实际渲染观察，
 // 不要求隐藏分支、延迟挂载的弹窗等同时出现。
-export function previewTargets(block: BlockSchema) {
+export function previewTargets(block: BlockSchema, checks: VisualCheck[] = []) {
   const ids = new Set<string>();
   const required: Target[] = [];
   function visit(nodes: NodeSchema[], stable: boolean) {
@@ -62,7 +70,31 @@ export function previewTargets(block: BlockSchema) {
       if (id && fixed && (native || controls.has(name))) {
         const text =
           typeof children === 'string' ? normalizeText(children) : '';
-        if (text || controls.has(name)) required.push({ id, name, text });
+        if (text || controls.has(name)) {
+          // 只使用源码中的静态定位信息，不读取页面正文或表单值。
+          const cls = node.props?.class;
+          const label = node.props?.['aria-label'];
+          const hint = [
+            typeof cls === 'string' &&
+              cls
+                .trim()
+                .split(/\s+/)
+                .map((c) => '.' + c)
+                .join(''),
+            typeof label === 'string' && `aria-label="${label}"`
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .slice(0, 120);
+          required.push({ id, name, text, hint });
+        }
+        if (native && checks.length && typeof node.props?.class === 'string') {
+          const classes = node.props.class.split(/\s+/);
+          for (const visual of checks) {
+            if (classes.includes(visual.name))
+              required.push({ id, name, text: '', visual });
+          }
+        }
       }
       if (Array.isArray(children)) visit(children, fixed && native);
     }
@@ -73,7 +105,7 @@ export function previewTargets(block: BlockSchema) {
 
 // 纠错后节点 ID 可能重建。以组件类型、文字和个数保留首次验收目标。
 export function retainsTargets(original: Target[], next: Target[]) {
-  const key = (t: Target) => JSON.stringify([t.name, t.text]);
+  const key = (t: Target) => JSON.stringify([t.name, t.text, t.visual]);
   const counts = new Map<string, number>();
   for (const t of next) counts.set(key(t), (counts.get(key(t)) || 0) + 1);
   return original.every((t) => {
@@ -86,17 +118,21 @@ export function retainsTargets(original: Target[], next: Target[]) {
 function inspectRendered(
   doc: Document,
   targets: ReturnType<typeof previewTargets>,
-  refs: Record<string, unknown>
+  refs: Record<string, unknown>,
+  rules: ReturnType<typeof visibilityRules>
 ): Observation {
   const visible = new Map<string, HTMLElement>();
+  const hidden = new Map<string, HTMLElement>();
   const add = (id: string, el: HTMLElement) => {
     if (
       !visible.has(id) &&
       el?.ownerDocument === doc &&
       el.nodeType === 1 &&
-      isVisible(el)
-    )
-      visible.set(id, el);
+      el.isConnected
+    ) {
+      if (isVisible(el)) visible.set(id, el);
+      else hidden.set(id, el);
+    }
   };
   for (const el of doc.querySelectorAll<HTMLElement>('[data-vtj]')) {
     const id = el.getAttribute('data-vtj')!;
@@ -110,12 +146,36 @@ function inspectRendered(
       add(id, item?.$el || item);
     }
   }
+  let styled = 0;
+  let conditional = 0;
+  const width = doc.defaultView?.innerWidth;
   for (const target of targets.required) {
-    const el = visible.get(target.id);
-    const label = `${target.name}（${target.id}）`;
-    if (!el) return { status: 'mismatch', message: `${label} 未显示` };
+    const el = visible.get(target.id) || hidden.get(target.id);
+    const label = target.visual
+      ? '.' + target.visual.name
+      : `${target.name}（${target.id}）${target.hint || ''}`;
+    if (!el)
+      return {
+        status: 'mismatch',
+        message: `${label} 未找到已挂载的 DOM 节点`
+      };
     if (HTML_TAGS.includes(target.name) && el.localName !== target.name) {
       return { status: 'mismatch', message: `${label} 渲染为其他元素` };
+    }
+    if (!visible.has(target.id)) {
+      const reason = hiddenReason(el, rules);
+      if (reason)
+        return {
+          status: 'mismatch',
+          message: `${label} 已挂载但未显示（视口 ${width}px，${reason}）`
+        };
+      conditional++;
+      continue;
+    }
+    if (target.visual) {
+      const issue = visualError(el, target.visual);
+      if (issue) return { status: 'mismatch', message: `${label} ${issue}` };
+      styled++;
     }
     if (
       target.text &&
@@ -131,7 +191,12 @@ function inspectRendered(
     return { status: 'mismatch', message: '预览中未找到当前文件的可见节点' };
   return {
     status: 'passed',
-    message: `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length} 项静态文字或控件`
+    message:
+      `预览中有 ${visible.size} 个可见节点，核对了 ${targets.required.length - styled - conditional} 项静态文字或控件` +
+      (styled ? `，${styled} 项计算样式` : '') +
+      (conditional
+        ? `，${conditional} 项在 ${width}px 视口下按响应式规则隐藏`
+        : '')
   };
 }
 
@@ -140,11 +205,13 @@ export async function inspectPreview(
   engine: Engine,
   expected: BlockSchema,
   previous: symbol | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  checks: VisualCheck[] = []
 ): Promise<Observation> {
   const simulator = engine.simulator;
   const project = engine.project.value;
-  const targets = previewTargets(expected);
+  const targets = previewTargets(expected, checks);
+  const rules = visibilityRules(expected.css);
   const unavailable = (message: string): Observation => ({
     status: 'unavailable',
     message
@@ -174,7 +241,7 @@ export async function inspectPreview(
         result = unavailable('预览文档不可用');
         continue;
       }
-      result = inspectRendered(doc, targets, context.__refs || {});
+      result = inspectRendered(doc, targets, context.__refs || {}, rules);
       if (result.status === 'passed') return result;
     } catch {
       return unavailable('无法读取模拟器中的预览内容');

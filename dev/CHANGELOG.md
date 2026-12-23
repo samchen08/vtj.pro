@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.16](https://github.com/samchen08/vtj.pro/compare/dev-web@0.20.15...dev-web@0.20.16) (2026-12-23)
+
+**Note:** Version bump only for package dev-web
+
+
+
+
+
 ## [0.20.15](https://github.com/samchen08/vtj.pro/compare/dev-web@0.20.14...dev-web@0.20.15) (2026-12-21)
 
 **Note:** Version bump only for package dev-web

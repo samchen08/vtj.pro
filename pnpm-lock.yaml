@@ -672,6 +672,9 @@ importers:
       '@vue/devtools-kit':
         specifier: ~8.0.2
         version: 8.0.7
+      acorn:
+        specifier: ~8.18.0
+        version: 8.18.0
       highlight.js:
         specifier: ~11.11.1
         version: 11.11.1
@@ -690,6 +693,9 @@ importers:
       monaco-editor:
         specifier: ~0.55.0
         version: 0.55.1
+      postcss:
+        specifier: ~8.5.26
+        version: 8.5.26
     devDependencies:
       '@types/mockjs':
         specifier: ~1.0.10

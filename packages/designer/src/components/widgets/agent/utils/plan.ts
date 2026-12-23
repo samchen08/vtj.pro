@@ -12,7 +12,7 @@ import type {
   PlanningContextRequest,
   StepResultRef
 } from '../types/agent';
-import { apiInputError, apiInputs } from './verification';
+import { apiInputError, apiInputs, globalInputError } from './verification';
 import { extractJsonObject } from './json';
 import { isStepResultRef, validatePlannedToolParameters } from './directTool';
 
@@ -31,13 +31,24 @@ export interface PlanOutputParseResult {
   issues?: PlanValidationIssue[];
 }
 
-function collectStepRefs(value: unknown, refs: StepResultRef[] = []) {
+function collectStepRefs(
+  value: unknown,
+  refs: StepResultRef[] = [],
+  invalidPaths?: string[]
+) {
   if (isStepResultRef(value)) {
     refs.push(value);
   } else if (Array.isArray(value)) {
-    value.forEach((item) => collectStepRefs(item, refs));
+    value.forEach((item) => collectStepRefs(item, refs, invalidPaths));
   } else if (value && typeof value === 'object') {
-    Object.values(value).forEach((item) => collectStepRefs(item, refs));
+    if ('$ref' in value && value.$ref && typeof value.$ref === 'object') {
+      const path = 'path' in value.$ref ? value.$ref.path : undefined;
+      invalidPaths?.push(typeof path === 'string' ? path : '缺少有效路径');
+    } else {
+      Object.values(value).forEach((item) =>
+        collectStepRefs(item, refs, invalidPaths)
+      );
+    }
   }
   return refs;
 }
@@ -232,7 +243,14 @@ export function validatePlan(
           message: 'getSkills 必须在规划前预检中调用'
         });
       }
-      if (step.parameters === undefined) {
+      const invalidPaths: string[] = [];
+      const refs = collectStepRefs(step.parameters, [], invalidPaths);
+      if (invalidPaths.length) {
+        issues.push({
+          path: `${path}.parameters`,
+          message: `无效的步骤结果引用（${invalidPaths.join('、')}），请提供 stepId 和合法路径，如 result.id、result.0.id 或 result[0].id`
+        });
+      } else if (step.parameters === undefined) {
         if (registry) {
           issues.push({
             path: `${path}.parameters`,
@@ -261,13 +279,12 @@ export function validatePlan(
         });
       }
       if (Array.isArray(step.parameters)) {
-        const issue = apiInputError(
-          step,
-          apiInputs(step.toolName, step.parameters)
-        );
+        const issue =
+          globalInputError(step.toolName, step.parameters[0], true) ||
+          apiInputError(step, apiInputs(step.toolName, step.parameters), true);
         if (issue) issues.push({ path: `${path}.parameters`, message: issue });
       }
-      for (const ref of collectStepRefs(step.parameters)) {
+      for (const ref of refs) {
         if (!step.dependsOn?.includes(ref.$ref.stepId)) {
           issues.push({
             path: `${path}.dependsOn`,

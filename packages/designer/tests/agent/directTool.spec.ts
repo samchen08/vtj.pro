@@ -179,6 +179,56 @@ describe('directTool', () => {
     );
   });
 
+  it.each([
+    'result[0].children[1][0].id',
+    'result.0.children.1.0.id',
+    'result[0].children.1[0].id'
+  ])('计划校验与执行使用相同的列表路径 %s', (path) => {
+    const step = {
+      id: '2',
+      type: 'tool_call' as const,
+      description: '打开文件',
+      toolName: 'active',
+      parameters: [{ $ref: { stepId: '1', path } }]
+    };
+    const result = [{ children: [[], [{ id: 'block-1' }]] }];
+    const results = [
+      {
+        step: { id: '1' },
+        done: true,
+        turns: [{ toolResult: { success: true, result } }]
+      }
+    ] as any;
+    expect(
+      validatePlannedToolParameters(step.parameters, toolParameters.active)
+    ).toBe(true);
+    expect(resolveStepReferences(step, results).parameters).toEqual([
+      'block-1'
+    ]);
+    expect(step.parameters[0].$ref.path).toBe(path);
+    result.length = 0;
+    expect(() => resolveStepReferences(step, results)).toThrow(path);
+  });
+
+  it.each([
+    'result[0].__proto__',
+    'result[0].constructor.name',
+    'result.prototype[0]',
+    'result[0]id',
+    'result.[0].id',
+    'result[-1].id',
+    'result[foo].id',
+    'result[0.1].id',
+    'result[].id'
+  ])('拒绝非法引用 %s', (path) => {
+    expect(
+      validatePlannedToolParameters(
+        [{ $ref: { stepId: '1', path } }],
+        toolParameters.active
+      )
+    ).toBe(false);
+  });
+
   it('计划校验接受符合参数类型的步骤结果引用', () => {
     expect(
       validatePlannedToolParameters(

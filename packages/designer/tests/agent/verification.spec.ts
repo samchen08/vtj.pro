@@ -1,9 +1,13 @@
+import { mockApi } from '@vtj/renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TOOL_CONFIGS } from '../../src/managers/built-in/tools';
 import { executeTool } from '../../src/components/widgets/agent/utils/toolExecutor';
 import { validatePlan } from '../../src/components/widgets/agent/utils/plan';
 import {
   blockInputContext,
+  blockBindingError,
+  emptyClickHandlers,
+  functionError,
   readBackSource,
   sourceError
 } from '../../src/components/widgets/agent/utils/verification';
@@ -135,6 +139,130 @@ describe('写入验证', () => {
     expect(prompt).toContain('"props":[]');
   });
 
+  it('新页面生成前读取区块的真实声明，拦截拆散传参和错误双向绑定', async () => {
+    const blocks = [
+      {
+        id: 'card',
+        name: 'PostCard',
+        props: [{ name: 'post', type: 'Object', required: true, default: {} }]
+      },
+      {
+        id: 'drawer',
+        name: 'CommentDrawer',
+        props: ['show', 'comments'],
+        emits: [{ name: 'update:show' }, 'submit']
+      }
+    ];
+    const engine = {
+      project: {
+        value: {
+          blocks,
+          getBlock: (id: string) => blocks.find((b) => b.id === id),
+          toDsl: () => ({})
+        }
+      },
+      service: {
+        getFile: async (id: string) => blocks.find((b) => b.id === id)
+      }
+    } as any;
+    const prompt = await blockInputContext(engine, [], {
+      ...edit,
+      type: 'vue_code'
+    });
+    expect(prompt).toContain('"required":["post"]');
+    expect(prompt).toContain('"emits":["update:show","submit"]');
+    const card = {
+      name: 'PostCard',
+      from: { type: 'Schema' as const, id: 'card' }
+    };
+    const drawer = {
+      name: 'CommentDrawer',
+      from: { type: 'Schema' as const, id: 'drawer' }
+    };
+    const broken = [
+      { ...card, props: { avatar: 'a', content: 'b' } },
+      {
+        ...drawer,
+        props: { visible: true },
+        events: { 'update:visible': {} as any }
+      }
+    ];
+    const issue = await blockBindingError(engine, broken);
+    expect(issue).toMatch(
+      /PostCard.*必填属性 post.*CommentDrawer.*update:visible.*update:show/
+    );
+    expect(await blockBindingError(engine, broken, broken)).toBeUndefined();
+    expect(
+      await blockBindingError(engine, [
+        { ...card, props: { post: { avatar: 'a' } } },
+        { ...drawer, directives: [{ name: 'vModel', arg: 'show' }] },
+        { ...card, directives: [{ name: 'vBind' }] }
+      ])
+    ).toBeUndefined();
+  });
+
+  it('识别只有注释的空点击函数，保留有行为的实现', () => {
+    const block = {
+      name: 'Mine',
+      methods: {
+        logout: { type: 'JSFunction' as const, value: '()=>{/* TODO */}' }
+      },
+      nodes: [
+        {
+          name: 'div',
+          events: {
+            click: {
+              name: 'click',
+              handler: { type: 'JSFunction' as const, value: 'this.logout' }
+            }
+          }
+        }
+      ]
+    };
+    expect(emptyClickHandlers(block)).toEqual(['logout']);
+    block.methods.logout.value = '()=>{this.session.clear()}';
+    expect(emptyClickHandlers(block)).toEqual([]);
+  });
+
+  it('只要求处理纯转发按钮，不强制监听普通可选事件', async () => {
+    const block = {
+      id: 'b',
+      name: 'ScheduleCard',
+      emits: ['buy', 'change'],
+      props: [{ name: 'schedule', required: true }],
+      nodes: [
+        {
+          name: 'button',
+          events: { click: { handler: { value: 'this.handleBuy' } } }
+        }
+      ],
+      methods: {
+        handleBuy: {
+          value:
+            "() => { if (this.sold) { return; } this.$emit('buy', this.schedule); }"
+        }
+      }
+    };
+    const engine = {
+      project: { value: { getBlock: () => block, toDsl: () => ({}) } },
+      service: { getFile: async () => block }
+    } as any;
+    const node = {
+      name: block.name,
+      from: { type: 'Schema' as const, id: 'b' }
+    };
+    expect(await blockBindingError(engine, [node])).toMatch(/schedule.*buy/);
+    expect(
+      await blockBindingError(engine, [
+        { ...node, props: { schedule: {} }, events: { buy: {} as any } }
+      ])
+    ).toBeUndefined();
+    block.methods.handleBuy.value = "()=>{ this.save(); this.$emit('buy'); }";
+    expect(
+      await blockBindingError(engine, [{ ...node, props: { schedule: {} } }])
+    ).toBeUndefined();
+  });
+
   it('等待异步落盘，排除版本时间差，不能用其他文件的结果通过验证', async () => {
     vi.useFakeTimers();
     const saved = { id: 'p', name: 'Page', nodes: [], __VERSION__: '2' };
@@ -225,5 +353,196 @@ describe('预览检查', () => {
     await expect(
       check({ ...target, selector: 'input[value]' })
     ).rejects.toThrow('无效');
+  });
+});
+
+describe('Mock 模板静态校验', () => {
+  const broken = {
+    ...api,
+    name: 'getSalesChart',
+    mockTemplate: {
+      ...template,
+      value: '(req) => { return { data: { series: [] } }'
+    }
+  };
+
+  it.each(['setApi', 'setApis'])(
+    '%s 规划和执行均拦截缺少闭合括号的函数',
+    async (action) => {
+      const execute = vi.fn();
+      const engine = {
+        project: { value: { apis: [] } },
+        toolRegistry: { execute }
+      } as any;
+      const parameters =
+        action === 'setApi'
+          ? [broken]
+          : [[{ ...api, mockTemplate: template }, broken]];
+      const step = {
+        ...edit,
+        type: 'tool_call' as const,
+        toolName: action,
+        parameters
+      };
+      const issues = validatePlan({
+        intent: 'test',
+        safety: 'write',
+        steps: [step]
+      });
+      expect(issues[0].message).toContain('getSalesChart.mockTemplate.value');
+      const result = await executeTool(engine, action, parameters);
+      expect(result.verification?.passed).toBe(false);
+      expect(result.error).toContain('语法错误');
+      expect(execute).not.toHaveBeenCalled();
+    }
+  );
+
+  it('启用已保存的错误模板也要检查，关闭模拟时不阻止', async () => {
+    const execute = vi.fn(async () => ({ ...broken, mock: false }));
+    const engine = {
+      project: { value: { apis: [{ ...broken, mock: false }] } },
+      toolRegistry: { execute }
+    } as any;
+    const name = broken.name;
+    expect(
+      (await executeTool(engine, 'setApi', [{ name, mock: true }])).error
+    ).toContain('语法错误');
+    expect(execute).not.toHaveBeenCalled();
+    expect(
+      (await executeTool(engine, 'setApi', [{ name, mock: false }])).success
+    ).toBe(true);
+  });
+
+  it('不执行表达式，拒绝非函数、立即调用和额外语句', () => {
+    const probe = vi.fn();
+    vi.stubGlobal('probe', probe);
+    try {
+      for (const value of [
+        '123',
+        'probe()',
+        '(() => probe())()',
+        '() => {}; probe()',
+        '() => {}, probe()'
+      ]) {
+        expect(functionError(value)).toBeTruthy();
+      }
+      for (const value of [
+        'function(req){return req?.data};',
+        'async () => ({ data: [] })',
+        '() => probe()',
+        '(x) => { return {series: []} }'
+      ]) {
+        expect(functionError(value)).toBeUndefined();
+      }
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+it('从实际渲染器到 refresh 保留首个配置错误，恢复原错误处理器', async () => {
+  vi.useFakeTimers();
+  const previous = vi.fn();
+  const provider = { errorHandler: previous };
+  const value = '(req) => { return { data: { series: [] } }';
+  const engine = {
+    provider,
+    simulator: {
+      refresh() {
+        mockApi(
+          { mock: vi.fn() },
+          {
+            id: 'sales',
+            name: 'getSalesChart',
+            url: '/chart',
+            mock: true,
+            mockTemplate: { type: 'JSFunction', value }
+          }
+        );
+        provider.errorHandler(new Error('组件后续报错'));
+      }
+    },
+    toolRegistry: { execute: vi.fn() }
+  };
+  vi.stubGlobal('__simulator__', { engine });
+  try {
+    const refresh = tool('refresh').createHandler({
+      engine,
+      config: { activeDelayMs: 0 }
+    } as any);
+    engine.toolRegistry.execute.mockImplementation(() => refresh());
+    const pending = executeTool(engine as any, 'refresh', []);
+    await vi.runAllTimersAsync();
+    const result = await pending;
+    expect(result.configError?.info).toBe(value);
+    expect(result.verification).toMatchObject({
+      stage: 'runtime',
+      passed: false,
+      origin: {
+        source: 'api',
+        name: 'getSalesChart',
+        field: 'mockTemplate.value'
+      }
+    });
+    expect(result.result).toContain('getSalesChart.mockTemplate.value');
+    expect(provider.errorHandler).toBe(previous);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+describe('全局函数契约', () => {
+  const step = {
+    id: 'axios',
+    type: 'tool_call' as const,
+    toolName: 'setGlobalAxios',
+    description: '设置全局请求'
+  };
+  it('规划和写入均拒绝逗号拼接的两个函数', async () => {
+    const parameters = ['(res) => res, (error) => Promise.reject(error)'];
+    const toolName = 'setGlobalResponseInterceptor';
+    expect(
+      validatePlan({
+        intent: '设置',
+        safety: 'write',
+        steps: [{ ...step, toolName, parameters }]
+      })[0].message
+    ).toContain('globals.response');
+    const execute = vi.fn();
+    const result = await executeTool(
+      { toolRegistry: { execute } } as any,
+      toolName,
+      parameters
+    );
+    expect(result.success).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+  });
+  it('空项目没有画布时也使用实际的 Vue app 初始化配置，定位 defaults 错误', async () => {
+    const { Provider } = await import('@vtj/renderer');
+    const value =
+      "(axios)=>{axios.defaults.baseURL='/api';axios.defaults.timeout=10000}";
+    const project = { globals: { axios: { type: 'JSFunction', value } } };
+    const engine = {
+      project: { value: project },
+      current: { value: null },
+      provider: { initGlobals: Provider.prototype.initGlobals },
+      toolRegistry: { execute: vi.fn(async () => true) }
+    };
+    const result = await executeTool(
+      engine as any,
+      step.toolName,
+      [value],
+      3000,
+      undefined,
+      step
+    );
+    expect(result.verification).toMatchObject({
+      passed: false,
+      origin: { source: 'global', field: 'axios' }
+    });
+    expect(result.configError?.info).toBe(value);
+    expect(tool(step.toolName).description).toContain('Vue');
+    expect(tool(step.toolName).parameters[0].description).toContain('=> ({');
   });
 });

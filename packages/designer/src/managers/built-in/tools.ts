@@ -7,6 +7,7 @@ import type {
   I18nMessage
 } from '@vtj/core';
 import { delay } from '@vtj/utils';
+import { ConfigError } from '@vtj/renderer';
 import { APP_LIFE_CYCLE } from '@vtj/uni';
 import type { ToolConfig, ToolContext } from '../../framework';
 import { getPreviewValidation } from './previewValidation';
@@ -143,7 +144,7 @@ const getPageTreeValidation: ToolConfig = {
  */
 const createPage: ToolConfig = {
   name: 'createPage',
-  description: `在当前项目新建页面。有层级的页面，需先创建父级，例如如先创建目录或布局类型的页面。示例：
+  description: `在当前项目新建页面。Web/H5 默认路由为 /page/加短横线小写页面名称，例如 UserList 对应 /page/user-list。菜单只链接真实业务页。有层级的页面，需先创建父级，例如如先创建目录或布局类型的页面。示例：
 \`\`\`json      
 {
   "action": "createPage",
@@ -617,16 +618,20 @@ const refresh: ToolConfig = {
       let error: any = null;
       const prevHandler = engine.provider.errorHandler;
       engine.provider.errorHandler = (e) => {
-        error = e;
+        // 保留最先定位到的配置错误，后续组件的连带错误不能覆盖根因。
+        if (!(error instanceof ConfigError)) error = e;
       };
       try {
         engine.simulator.refresh();
         await delay(config.activeDelayMs);
         await delay(1000);
+      } catch (cause) {
+        if (!(error instanceof ConfigError)) throw cause;
       } finally {
         // 恢复原错误处理器，避免工具执行异常时吞掉设计器错误处理
         engine.provider.errorHandler = prevHandler;
       }
+      if (error instanceof ConfigError) return error;
       const messages = error ? [error.info || '', error.stack || ''] : [];
       return error
         ? `运行时报错：\n${error.message}\n请检查代码并修复\n---\n${messages.join('\n')}`
@@ -1217,7 +1222,8 @@ const removeDeps: ToolConfig = {
  */
 const setHomepage: ToolConfig = {
   name: 'setHomepage',
-  description: '设置应用主页, 把页面设置为应用的主页',
+  description:
+    '将实际展示内容的页面 ID 设置为应用首页。布局包含 RouterView 时选择其下的默认子页面',
   parameters: [
     {
       name: 'id',
@@ -1288,7 +1294,8 @@ const getGlobalCss: ToolConfig = {
  */
 const setGlobalStore: ToolConfig = {
   name: 'setGlobalStore',
-  description: '设置应用的全局Pinia状态',
+  description:
+    '设置全局 Pinia 状态，(app) => ({ state, getters, actions })，app 为 Vue 应用',
   parameters: [
     {
       name: 'store',
@@ -1349,12 +1356,14 @@ const getGlobalStore: ToolConfig = {
  */
 const setGlobalAccess: ToolConfig = {
   name: 'setGlobalAccess',
-  description: `设置权限控制插件配置项`,
+  description:
+    '启用应用级登录与权限校验，(app) => AccessOptions。仅在明确要求登录时使用，须先创建登录页并实现 $access.login 和跳转。无登录需求的 Mock 演示不要调用',
   parameters: [
     {
       name: 'access',
       type: 'string',
-      description: `配置函数代码`,
+      description:
+        'app 为 Vue 应用。例如 (app) => ({ auth: "#/page/login", authKey: "Authorization" })，须使用项目实际登录地址，不能放宽既有权限',
       required: true
     }
   ],
@@ -1405,12 +1414,14 @@ const getGlobalAxios: ToolConfig = {
  */
 const setGlobalAxios: ToolConfig = {
   name: 'setGlobalAxios',
-  description: `设置全局Axios请求工具配置项`,
+  description:
+    '设置请求默认配置，(app) => IRequestOptions，app 为 Vue 应用，必须同步返回配置对象，禁止写入 app.defaults',
   parameters: [
     {
       name: 'axios',
       type: 'string',
-      description: `配置函代码`,
+      description:
+        '例如 (app) => ({ timeout: 10000, settings: { originResponse: true } })。模拟数据无需外部 baseURL',
       required: true
     }
   ],
@@ -1431,12 +1442,13 @@ const setGlobalAxios: ToolConfig = {
  */
 const setGlobalRequestInterceptor: ToolConfig = {
   name: 'setGlobalRequestInterceptor',
-  description: `设置全局Axios全局请求拦截器`,
+  description: '设置请求拦截器，(req, app) => req，返回请求配置',
   parameters: [
     {
       name: 'request',
       type: 'string',
-      description: `配置函代码`,
+      description:
+        '例如 (req, app) => { req.headers["X-Lang"] = "zh-CN"; return req }，app 为 Vue 应用',
       required: true
     }
   ],
@@ -1472,12 +1484,13 @@ const getGlobalRequestInterceptor: ToolConfig = {
  */
 const setGlobalResponseInterceptor: ToolConfig = {
   name: 'setGlobalResponseInterceptor',
-  description: `设置全局Axios全局响应拦截器`,
+  description: '设置响应拦截器，(res, app) => res，返回完整响应',
   parameters: [
     {
       name: 'response',
       type: 'string',
-      description: `配置函代码`,
+      description:
+        '例如 (res, app) => { if (res.status === 401) console.warn("未登录"); return res }，只传一个函数',
       required: true
     }
   ],
@@ -1543,12 +1556,13 @@ const getGlobalAfterEach: ToolConfig = {
  */
 const setGlobalBeforeEach: ToolConfig = {
   name: 'setGlobalBeforeEach',
-  description: `设置全局前置路由守卫`,
+  description:
+    '设置前置路由守卫，(to, from, next, app) => void，每个分支调用一次 next',
   parameters: [
     {
       name: 'value',
       type: 'string',
-      description: `配置函代码`,
+      description: '例如 (to, from, next, app) => { next() }，app 为 Vue 应用',
       required: true
     }
   ],
@@ -1569,12 +1583,13 @@ const setGlobalBeforeEach: ToolConfig = {
  */
 const setGlobalAfterEach: ToolConfig = {
   name: 'setGlobalAfterEach',
-  description: `设置全局后置路由守卫`,
+  description: '设置后置路由守卫，(to, from, failure, app) => void，无需返回值',
   parameters: [
     {
       name: 'value',
       type: 'string',
-      description: `配置函代码`,
+      description:
+        '例如 (to, from, failure, app) => { if (failure) console.warn(failure) }，没有 next',
       required: true
     }
   ],

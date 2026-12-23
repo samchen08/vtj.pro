@@ -1,9 +1,10 @@
 /**
  * 双代理 (Architect + Editor) 页面的类型定义
  */
+import type { ProjectModel } from '@vtj/core';
 import type { Ref } from 'vue';
 import type { Engine, TopicDto, ChatDto } from '../../../../framework';
-import type { Access } from '@vtj/renderer';
+import type { Access, ConfigErrorSource } from '@vtj/renderer';
 import type { AgentStatusMessage } from '../utils/messages';
 
 // ── 基础数据类型 ──
@@ -82,6 +83,19 @@ export interface PlanningContextRequest {
 
 /** 步骤元数据快照（随 chat 持久化到后端 step_meta，回放时免正则解析） */
 export interface StepMeta {
+  /** 仅规划轮使用，独立于历史工具消息的精简项目清单。 */
+  projectSnapshot?: {
+    homepage?: string;
+    pages: {
+      id: string;
+      name: string;
+      title?: string;
+      layout?: boolean;
+      route?: string;
+    }[];
+    blocks: { id: string; name: string; title?: string; importPath?: string }[];
+    apis: { id?: string; name: string }[];
+  };
   stepId: string;
   type: string;
   description: string;
@@ -156,6 +170,7 @@ export interface VerificationResult {
   stage: 'runtime' | 'source' | 'api' | 'preview';
   /** 写入步骤内确实执行过且通过了 refresh，供评测识别。 */
   runtimePassed?: boolean;
+  origin?: ConfigErrorSource;
   /** 由执行器记录的实测范围，不包含源码和原始响应。 */
   evidence?: string;
   errors: string[];
@@ -217,6 +232,7 @@ export interface ConversationRound {
   /** Agent 写入前创建的项目历史检查点 */
   checkpointId?: string;
   editorResults: EditorStepResult[];
+  finalVerification?: VerificationResult;
   summaryText: string;
   summaryReasoning: string;
   summaryError: string;
@@ -249,6 +265,7 @@ export interface ExportRound {
     answer: string | null;
   };
   steps: ExportedStep[];
+  finalVerification?: VerificationResult;
   summary?: string;
   /** 总结生成错误信息 */
   summaryError?: string;
@@ -317,6 +334,7 @@ export interface AgentChatBody extends ChatDto {
 
 /** 保存聊天记录请求体（chats 表字段） */
 export interface SaveChatBody {
+  stepMeta?: StepMeta;
   id: string;
   topicId: string;
   userId: string;
@@ -389,7 +407,8 @@ export interface DualAgentApi {
     traceId: string,
     userMessage: string,
     round: ConversationRound,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    replan?: boolean
   ) => Promise<void>;
   retryEditorPlan: (
     topicId: string,
@@ -444,6 +463,9 @@ export interface EditorStepDeps {
 
 /** Architect 规划执行依赖 */
 export interface ArchitectPlanDeps {
+  getPreviousRound?: (
+    round: ConversationRound
+  ) => ConversationRound | undefined;
   streamCompletion: (
     topicId: string,
     chatId: string,
@@ -456,6 +478,7 @@ export interface ArchitectPlanDeps {
   saveTrace: (body: SaveTraceBody) => Promise<any>;
   setStatus: (message: AgentStatusMessage) => void;
   getEngine?: () => Engine | null;
+  getPreviewPath?: (project: ProjectModel) => string | undefined;
   executeEditorStep: (
     topicId: string,
     userId: string,
