@@ -1,3 +1,4 @@
+import { getBlockImportPath } from '@vtj/core';
 import type {
   PageFile,
   BlockFile,
@@ -376,14 +377,18 @@ const getBlocks: ToolConfig = {
     ({ project }) =>
     async () => {
       const blocks = project.blocks || [];
-      return blocks.map((block: any) => {
-        const { id, name, title, category, filePath } = block;
+      return blocks.map((block) => {
+        const { id, name, title, category, filePath, fromType } = block;
         return {
           id,
           name,
           title,
           category,
-          filePath
+          filePath,
+          importPath:
+            !fromType || fromType === 'Schema'
+              ? getBlockImportPath(block)
+              : undefined
         };
       });
     }

@@ -33,6 +33,7 @@
     "@vtj/ui": "workspace:~",
     "@vtj/uni": "workspace:~",
     "@vtj/utils": "workspace:~",
+    "@vue/compiler-dom": "~3.5.13",
     "@vue/devtools-core": "~8.0.2",
     "@vue/devtools-kit": "~8.0.2",
     "acorn": "~8.18.0",

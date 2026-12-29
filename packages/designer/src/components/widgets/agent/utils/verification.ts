@@ -1,11 +1,14 @@
-import { parse } from 'acorn';
+import { parse, tokenizer } from 'acorn';
+import { templateRegions } from './diff';
+import { getBlockImportPath } from '@vtj/core';
 import type {
   ApiSchema,
+  BlockFile,
   BlockSchema,
   NodeSchema,
   GlobalConfig
 } from '@vtj/core';
-import { delay } from '@vtj/utils';
+import { delay, upperFirstCamelCase } from '@vtj/utils';
 import type { Engine } from '../../../../framework';
 import type { PlanStep, VerificationResult } from '../types/agent';
 import { sameJson, isStepResultRef } from './directTool';
@@ -167,15 +170,15 @@ function walkNodes(nodes: NodeSchema[], visit: (node: NodeSchema) => void) {
   }
 }
 
-function blockUses(engine: Engine, nodes: NodeSchema[]) {
-  const project = engine.project.value;
+function blockUses(nodes: NodeSchema[], engine?: Engine) {
+  const project = engine?.project.value;
   const uses = new Map<string, NodeSchema[]>();
   walkNodes(nodes, (node) => {
     const from = node.from;
     if (
       typeof from !== 'object' ||
       from?.type !== 'Schema' ||
-      !project?.getBlock?.(from.id)
+      (engine && !project?.getBlock?.(from.id))
     )
       return;
     const items = uses.get(from.id) || [];
@@ -296,7 +299,7 @@ export async function blockInputContext(
 ) {
   const project = engine.project.value;
   if (!project) return '';
-  const blocks = new Set(blockUses(engine, nodes).keys());
+  const blocks = new Set(blockUses(nodes, engine).keys());
   const candidates = (project.blocks || []).filter(
     (b) =>
       (!b.fromType || b.fromType === 'Schema') &&
@@ -392,10 +395,10 @@ export async function blockBindingError(
   nodes: NodeSchema[] = [],
   before: NodeSchema[] = []
 ) {
-  const uses = blockUses(engine, nodes);
+  const uses = blockUses(nodes, engine);
   const project = engine.project.value;
   if (!project || !uses.size) return;
-  const previous = blockUses(engine, before);
+  const previous = blockUses(before, engine);
   const schema = project.toDsl();
   const issues: string[] = [];
   for (const [id, items] of uses) {
@@ -412,7 +415,121 @@ export async function blockBindingError(
   if (issues.length) return [...new Set(issues)].join('，');
 }
 
-export function sourceError(step: PlanStep, before: string, after: string) {
+// 使用词法分析跳过注释和字符串，并兼容带 TS 类型的 setup 脚本。
+function localImports(source: string) {
+  const imports = new Map<string, string>();
+  for (const match of source.matchAll(
+    /<!--[\s\S]*?-->|<script\b[^>]*>([\s\S]*?)<\/script>/gi
+  )) {
+    if (!match[1]) continue;
+    try {
+      const tokens = tokenizer(match[1], { ecmaVersion: 'latest' });
+      for (const token of tokens) {
+        if (token.type.label !== 'import') continue;
+        const name = tokens.getToken();
+        if (name.type.label !== 'name') continue;
+        const from = tokens.getToken();
+        if (match[1].slice(from.start, from.end) !== 'from') continue;
+        const path = tokens.getToken();
+        if (path.type.label !== 'string') continue;
+        const value = match[1].slice(path.start + 1, path.end - 1);
+        if (/^(?:@|\.{1,2})\/.*\.vue(?:[?#]|$)/i.test(value))
+          imports.set(match[1].slice(name.start, name.end), value);
+      }
+    } catch {
+      // 脚本语法由 Vue 解析器检查，保留已识别的导入。
+    }
+  }
+  return imports;
+}
+
+type BlockContext = { blocks: BlockFile[]; dsl: BlockSchema };
+
+function schemaBlocks({ blocks, dsl }: BlockContext) {
+  return blocks.filter(
+    (b) => b.id !== dsl.id && (!b.fromType || b.fromType === 'Schema')
+  );
+}
+
+// 只检查新增或改动的本地导入，避免历史文件中的无关引用阻塞局部修改。
+export function blockImportError(
+  before: string,
+  after: string,
+  context: BlockContext
+) {
+  if (!after.includes('import')) return;
+  const imports = localImports(after);
+  if (!imports.size) return;
+  const previous = localImports(before);
+  const candidates = schemaBlocks(context);
+  const uses = blockUses(context.dsl.nodes || []);
+  for (const [name, path] of imports) {
+    if (previous.get(name) === path) continue;
+    const tag = upperFirstCamelCase(name);
+    const file = path.split(/[?#]/)[0];
+    const block =
+      candidates.find((b) => getBlockImportPath(b) === file) ||
+      candidates.find(
+        (b) => b.name === name || upperFirstCamelCase(b.name) === tag
+      );
+    if (block) {
+      if (!uses.get(block.id)?.some((node) => node.name === tag))
+        return `区块 ${name} 导入 ${path} 未关联到 Schema ${block.id}，请使用 ${getBlockImportPath(block)} 并确保模板标签与导入变量一致`;
+    } else if (
+      file.startsWith('@/components/') &&
+      ![...uses.values()].some((nodes) => nodes.some((n) => n.name === tag))
+    ) {
+      return `未找到本地区块 ${name}（${path}），请核对实时项目结构中的 importPath`;
+    }
+  }
+}
+
+// 局部改动不能让仍在模板中的旧组件失去关联。显式移除标签时允许删除引用。
+export function referenceLoss(
+  before: BlockSchema,
+  after: BlockSchema,
+  intended?: string
+) {
+  const previous = blockUses(before.nodes || []);
+  const current = blockUses(after.nodes || []);
+  let tags: Map<string, number> | undefined;
+  const unbound = new Set<string>();
+  walkNodes(after.nodes || [], (node) => {
+    if (typeof node.from !== 'object' || node.from?.type !== 'Schema')
+      unbound.add(node.name);
+  });
+  for (const [id, nodes] of previous) {
+    if ((current.get(id)?.length || 0) >= nodes.length) continue;
+    // 读回时不允许任何丢失。解析时仅放行补丁确实删掉的标签。
+    const lost = nodes.find((n) => {
+      if (unbound.has(n.name) || intended === undefined) return true;
+      tags ??= templateRegions(intended).tags;
+      const count =
+        current.get(id)?.filter((item) => item.name === n.name).length || 0;
+      return (tags.get(n.name) || 0) > count;
+    });
+    if (lost)
+      return '原有区块 ' + lost.name + ' 丢失 Schema 关联（' + id + '）';
+  }
+}
+
+// 试出码和读回时再次检查关联，避免标签保留但 import 消失。
+export function missingImports(source: string, context: BlockContext) {
+  const uses = blockUses(context.dsl.nodes || []);
+  if (!uses.size) return;
+  const paths = new Set(localImports(source).values());
+  for (const block of schemaBlocks(context)) {
+    if (uses.has(block.id) && !paths.has(getBlockImportPath(block)))
+      return '缺少区块导入 ' + getBlockImportPath(block);
+  }
+}
+
+export function sourceError(
+  step: PlanStep,
+  before: string,
+  after: string,
+  context?: BlockContext
+) {
   if (!after.trim()) return '目标文件源码为空';
   if (before.trim() === after.trim()) return '修改前后源码相同';
   // HTML 注释在 Vue → DSL 中会丢失，不能据此判断 UI 已修改。
@@ -425,8 +542,21 @@ export function sourceError(step: PlanStep, before: string, after: string) {
   if (strip(before) === content && !/注释|comment/i.test(step.description)) {
     return '仅注释或空行发生变化';
   }
-  const missing = step.verify?.filter((marker) => !content.includes(marker));
-  if (missing?.length) return `缺少要求的源码标记：${missing.join('、')}`;
+  if (!step.verify?.length) return;
+  const candidates = context ? schemaBlocks(context) : [];
+  const uses = blockUses(context?.dsl.nodes || []);
+  // 模板标签的连续大写字母会被归一化，区块标记按实际引用的 ID 验收。
+  const missing: string[] = [];
+  for (const marker of step.verify) {
+    const block = candidates.find(
+      (b) => b.name === marker || upperFirstCamelCase(b.name) === marker
+    );
+    if (block) {
+      if (!uses.has(block.id))
+        return `缺少区块引用 ${marker}（${block.id}），请使用 ${getBlockImportPath(block)} 并在模板中引用`;
+    } else if (!content.includes(marker)) missing.push(marker);
+  }
+  if (missing.length) return `缺少要求的源码标记：${missing.join('、')}`;
 }
 
 /** 事件驱动保存可能晚于运行时刷新，避免把旧文件当作本次产物。 */

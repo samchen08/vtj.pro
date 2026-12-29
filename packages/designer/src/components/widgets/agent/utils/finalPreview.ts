@@ -208,6 +208,8 @@ export async function finalPreview(
       description: '复验当前画布'
     });
     if (check.verification?.passed === false) return check.verification;
+    // 条件根节点未展开时，保留运行时证据，不能升级为可见预览通过。
+    if (check.verification?.previewDeferred) return check.verification;
     if (check.verification?.stage !== 'preview')
       throw new Error('未取得最终预览内容');
     return check.verification;

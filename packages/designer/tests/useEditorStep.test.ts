@@ -579,6 +579,7 @@ describe('useEditorStep', () => {
     );
 
     expect(result.error).toContain('超过最大轮次');
+    expect(result.error).toContain('未找到代码块');
     expect(streamCompletion.mock.calls.length).toBeGreaterThan(1);
     expect(postChat.mock.calls[1][0].prompt).toContain(
       '输出格式与步骤类型不匹配'

@@ -4,6 +4,7 @@ import { TOOL_CONFIGS } from '../../src/managers/built-in/tools';
 import { executeTool } from '../../src/components/widgets/agent/utils/toolExecutor';
 import { validatePlan } from '../../src/components/widgets/agent/utils/plan';
 import {
+  blockImportError,
   blockInputContext,
   blockBindingError,
   emptyClickHandlers,
@@ -115,6 +116,71 @@ describe('写入验证', () => {
         steps: [{ ...edit, verify: [' '] }]
       })
     ).toHaveLength(1);
+  });
+
+  it('区块标记按嵌套 Schema ID 核对，普通标记仍区分大小写', () => {
+    const block = {
+      id: 'drawer',
+      type: 'block' as const,
+      name: 'SHDDWDetailDrawerA',
+      title: '详情'
+    };
+    const step = { ...edit, verify: [block.name, 'openDetail'] };
+    const node = {
+      name: 'ShddwDetailDrawerA',
+      from: { type: 'Schema' as const, id: 'other' }
+    };
+    const context = {
+      blocks: [block],
+      dsl: {
+        id: 'page',
+        name: 'Home',
+        nodes: [{ name: 'div', children: [node] }]
+      }
+    };
+    expect(
+      sourceError(step, '', block.name + ' openDetail', context)
+    ).toContain('缺少区块引用');
+    node.from.id = block.id;
+    expect(
+      sourceError(step, '', '<ShddwDetailDrawerA/> opendetail', context)
+    ).toBe('缺少要求的源码标记：openDetail');
+    expect(
+      sourceError(step, '', '<ShddwDetailDrawerA/> openDetail', context)
+    ).toBeUndefined();
+  });
+
+  it('只检查变更的本地导入，跳过注释、示例字符串及第三方包', () => {
+    const context = {
+      blocks: [
+        {
+          id: 'card',
+          type: 'block' as const,
+          name: 'Card',
+          title: '卡片',
+          filePath: 'user/Card'
+        }
+      ],
+      dsl: { id: 'page', name: 'Home', nodes: [] }
+    };
+    const stale = "import Card from '@/components/Card.vue';";
+    const before = `<script setup>${stale}</script>`;
+    const after = `<script setup lang="ts">
+      ${stale}
+      // import Missing from '@/components/Missing.vue'
+      const example: string = "import Demo from '@/components/Demo.vue'";
+      import Button from 'some-library'
+    </script>`;
+    expect(blockImportError(before, after, context)).toBeUndefined();
+    expect(
+      blockImportError('', before.replace('Card.vue', 'Card.svg'), context)
+    ).toBeUndefined();
+    expect(blockImportError('', after, context)).toContain(
+      '@/components/user/Card.vue'
+    );
+    expect(
+      blockImportError('', before.replace('Card from', 'Unknown from'), context)
+    ).toContain('未找到本地区块');
   });
 
   it('按引用去重读取子区块实际声明，未定义输入也明确提供给 Editor', async () => {
@@ -288,6 +354,24 @@ describe('写入验证', () => {
     );
     await vi.runAllTimersAsync();
     await failed;
+  });
+
+  it('getBlocks 只为 Schema 区块返回真实导入路径', async () => {
+    const blocks = [
+      { id: 'legacy', name: 'OldCard' },
+      { id: 'new', name: 'Card', filePath: 'user/Card', fromType: 'Schema' },
+      { id: 'external', name: 'Other', fromType: 'UrlSchema' },
+      { id: 'plugin', name: 'Plugin', fromType: 'Plugin' }
+    ];
+    const read = tool('getBlocks').createHandler({
+      project: { blocks }
+    } as any);
+    await expect(read()).resolves.toMatchObject([
+      { importPath: '@/components/legacy.vue' },
+      { importPath: '@/components/user/Card.vue', filePath: 'user/Card' },
+      { importPath: undefined },
+      { importPath: undefined }
+    ]);
   });
 
   it('规划前可跨文件只读检查，不改变焦点，也不能访问项目外文件', async () => {

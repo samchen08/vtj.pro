@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../../src/framework';
 import {
   parsePlanOutput,
+  splitImportIssue,
   validatePlan
 } from '../../src/components/widgets/agent/utils/plan';
 
@@ -489,4 +490,41 @@ describe('parsePlanOutput', () => {
       )
     ).toContain('创建嵌套页面后必须调用 getPageTreeValidation 验证页面树');
   });
+});
+
+it('新计划不能先验收仅导入的组件再写模板，不限制不同文件或无关的脚本修改', () => {
+  const setup = {
+    id: 'a',
+    type: 'diff' as const,
+    target: 'home',
+    description: '仅在脚本中导入 ProductCard',
+    verify: ['ProductCard']
+  };
+  const read = {
+    id: 'b',
+    type: 'tool_call' as const,
+    toolName: 'getCurrentFileContent',
+    description: '读回'
+  };
+  const use = { ...setup, id: 'c', description: '在模板中使用 ProductCard' };
+  expect(
+    splitImportIssue([
+      { ...setup, description: '修改脚本中的排序，保留 ProductCard 导入' },
+      read,
+      use
+    ])
+  ).toBeUndefined();
+  expect(splitImportIssue([setup, read, use])).toContain('合为同一个 diff');
+  expect(
+    splitImportIssue([setup, { ...use, target: 'other' }])
+  ).toBeUndefined();
+  expect(
+    splitImportIssue([{ ...setup, description: '修改脚本的排序方式' }, use])
+  ).toBeUndefined();
+  expect(
+    splitImportIssue([
+      { ...setup, description: '导入 ProductCard 并修改模板和脚本' },
+      use
+    ])
+  ).toBeUndefined();
 });
