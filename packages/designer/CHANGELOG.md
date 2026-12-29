@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.17](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.16...@vtj/designer@0.20.17) (2026-12-29)
+
+
+### Features
+
+* **agent:** 完善编辑器步骤执行与代码补丁应用逻辑 ([b3c2b53](https://gitee.com/newgateway/vtj/commits/b3c2b533e0871815e858b7f5714cd5a7ecdb53aa))
+
+
+
+
+
 ## [0.20.16](https://gitee.com/newgateway/vtj/compare/@vtj/designer@0.20.15...@vtj/designer@0.20.16) (2026-12-23)
 
 
