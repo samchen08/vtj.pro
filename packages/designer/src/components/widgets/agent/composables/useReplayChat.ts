@@ -53,7 +53,8 @@ function parseStepFromPrompt(chat: ChatRecord, stepIdx: number): PlanStep {
       target: meta.target || undefined,
       toolName: meta.toolName || undefined,
       parameters: meta.parameters,
-      verify: meta.verify
+      verify: meta.verify,
+      scopeIds: meta.scopeIds
     };
   }
 
@@ -279,15 +280,17 @@ function buildEditorResults(chats: ChatRecord[]): EditorStepResult[] {
       reasoning: allReasoning,
       verification,
       error:
-        verification?.passed === false
-          ? verification.errors.join('\n') ||
-            error ||
-            Messages.replayStepFailed.text
-          : success === false && !aborted
-            ? error || latestChat.message || Messages.replayStepFailed.text
-            : latestChat?.status && latestChat.status !== 'Success'
-              ? latestChat.message || Messages.replayStepFailed.text
-              : null,
+        latestChat?.status === 'Error' && latestChat.message
+          ? latestChat.message
+          : verification?.passed === false
+            ? verification.errors.join('\n') ||
+              error ||
+              Messages.replayStepFailed.text
+            : success === false && !aborted
+              ? error || latestChat.message || Messages.replayStepFailed.text
+              : latestChat?.status && latestChat.status !== 'Success'
+                ? latestChat.message || Messages.replayStepFailed.text
+                : null,
       done: true,
       aborted: aborted || undefined,
       turns,

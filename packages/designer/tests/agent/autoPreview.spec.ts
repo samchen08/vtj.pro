@@ -3,6 +3,7 @@ import * as Vue from 'vue';
 import { ElButton } from 'element-plus';
 import { ContextMode, createRenderer } from '@vtj/renderer';
 import type { BlockSchema } from '@vtj/core';
+import { finalPreview } from '../../src/components/widgets/agent/utils/finalPreview';
 import { executeTool } from '../../src/components/widgets/agent/utils/toolExecutor';
 import type { Engine } from '../../src/framework';
 import {
@@ -352,4 +353,72 @@ describe('系统预览验收', () => {
       'unavailable'
     );
   });
+});
+
+it('只延后条件根节点的交互验收，常规空白和强制打开的弹层仍不通过', async () => {
+  vi.useFakeTimers();
+  const modal = { id: 'popup', name: 'SampleModal', props: { open: false } };
+  for (const [nodes, status] of [
+    [[modal], 'deferred'],
+    [
+      [{ id: 'panel', name: 'SideDrawer', directives: [{ name: 'vModel' }] }],
+      'deferred'
+    ],
+    [
+      [
+        {
+          id: 'branch',
+          name: 'div',
+          directives: [
+            { name: 'vIf', value: { type: 'JSExpression', value: 'true' } }
+          ]
+        }
+      ],
+      'mismatch'
+    ],
+    [[{ ...modal, props: { open: true } }], 'mismatch'],
+    [
+      [{ id: 'branch', name: 'div', directives: [{ name: 'vIf' }] }],
+      'deferred'
+    ],
+    [[modal, { id: 'main', name: 'section' }], 'mismatch']
+  ] as const) {
+    const pending = inspectPreview(
+      createEngine(),
+      { ...block, nodes: [...nodes] as BlockSchema['nodes'] },
+      Symbol()
+    );
+    await vi.runAllTimersAsync();
+    expect((await pending).status).toBe(status);
+  }
+});
+
+it('最终复验保留条件组件的待交互状态，不把普通刷新当作可见性通过', async () => {
+  vi.useFakeTimers();
+  const engine = createEngine();
+  const target = {
+    ...block,
+    nodes: [
+      { id: 'layer', name: 'SideDrawer', directives: [{ name: 'vModel' }] }
+    ]
+  };
+  Object.assign(engine, {
+    current: { value: { id: block.id, toDsl: () => target } },
+    toolRegistry: {
+      execute: async () => {
+        engine.simulator.rendered.value = Symbol();
+        return true;
+      }
+    }
+  });
+  const pending = finalPreview(engine);
+  await vi.runAllTimersAsync();
+  expect(await pending).toMatchObject({
+    stage: 'runtime',
+    passed: true,
+    previewDeferred: true
+  });
+  target.nodes = [];
+  const unavailable = await finalPreview(engine);
+  expect(unavailable.passed).toBe(false);
 });

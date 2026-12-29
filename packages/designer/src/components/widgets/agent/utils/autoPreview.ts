@@ -17,10 +17,11 @@ type Target = {
   visual?: VisualCheck;
 };
 type Observation = {
-  status: 'passed' | 'mismatch' | 'unavailable';
+  status: 'passed' | 'mismatch' | 'unavailable' | 'deferred';
   message: string;
 };
 
+const visibilityKeys = ['modelValue', 'visible', 'open', 'show'];
 const controls = new Set(['button', 'input', 'textarea', 'select', 'ElButton']);
 
 function intentionallyHidden({ name, props, invisible }: NodeSchema) {
@@ -99,8 +100,45 @@ export function previewTargets(block: BlockSchema, checks: VisualCheck[] = []) {
       if (Array.isArray(children)) visit(children, fixed && native);
     }
   }
-  visit(block.nodes || [], true);
-  return { ids, required };
+  const roots = (block.nodes || []).filter((n) => !intentionallyHidden(n));
+  visit(roots, true);
+  // 仅在所有根节点均受显示条件控制时允许延后验证。普通页面空白仍是错误。
+  const conditionalOnly =
+    roots.length > 0 &&
+    roots.every((node) => {
+      const directives = node.directives || [];
+      if (
+        directives.some(
+          (d) =>
+            ['vIf', 'vShow', 'vElse', 'vElseIf'].includes(String(d.name)) &&
+            !/^(true|1)$/.test(d.value?.value?.trim() || '')
+        )
+      )
+        return true;
+      if (
+        !/(drawer|dialog|modal|popup|popover|overlay|sheet)$/i.test(node.name)
+      )
+        return false;
+      const props = node.props || {};
+      if (
+        visibilityKeys.some((key) => props[key] === true || props[key] === '')
+      )
+        return false;
+      return (
+        visibilityKeys.some((key) => key in props) ||
+        directives.some(
+          (d) =>
+            d.name === 'vModel' &&
+            (!d.arg || visibilityKeys.includes(String(d.arg)))
+        )
+      );
+    });
+  return {
+    ids,
+    required,
+    conditionalOnly,
+    rootIds: new Set(roots.map((n) => n.id))
+  };
 }
 
 // 纠错后节点 ID 可能重建。以组件类型、文字和个数保留首次验收目标。
@@ -138,11 +176,17 @@ function inspectRendered(
     const id = el.getAttribute('data-vtj')!;
     if (targets.ids.has(id)) add(id, el);
   }
+  let opened = false;
   // 部分组件不透传 HTML 属性，使用设计器维护的组件实例定位实际元素。
   for (const id of targets.ids) {
     if (visible.has(id)) continue;
     const ref = refs[id];
     for (const item of Array.isArray(ref) ? ref : [ref]) {
+      if (
+        targets.rootIds.has(id) &&
+        visibilityKeys.some((key) => item?.$props?.[key] === true)
+      )
+        opened = true;
       add(id, item?.$el || item);
     }
   }
@@ -186,6 +230,12 @@ function inspectRendered(
         message: `${label} 可见文字与保存内容不一致`
       };
     }
+  }
+  if (!visible.size && targets.conditionalOnly && !opened) {
+    return {
+      status: 'deferred',
+      message: '条件渲染内容当前不可见，需触发显示后验证交互'
+    };
   }
   if (!visible.size)
     return { status: 'mismatch', message: '预览中未找到当前文件的可见节点' };

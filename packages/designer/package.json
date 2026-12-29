@@ -1,7 +1,7 @@
 {
   "name": "@vtj/designer",
   "private": false,
-  "version": "0.20.16",
+  "version": "0.20.17",
   "type": "module",
   "keywords": [
     "低代码引擎",
@@ -33,6 +33,7 @@
     "@vtj/ui": "workspace:~",
     "@vtj/uni": "workspace:~",
     "@vtj/utils": "workspace:~",
+    "@vue/compiler-dom": "~3.5.13",
     "@vue/devtools-core": "~8.0.2",
     "@vue/devtools-kit": "~8.0.2",
     "acorn": "~8.18.0",

@@ -93,8 +93,19 @@ function setup(outputs: string[], mode: 'on' | 'off' = 'on') {
     updateTopic: vi.fn(async () => ({}))
   });
   const slots: EditorStepResult[] = [];
-  const run = (step: PlanStep) =>
-    executeEditorStep('topic', 'user', step, 0, [step], Date.now(), slots);
+  const run = (step: PlanStep, request?: string) =>
+    executeEditorStep(
+      'topic',
+      'user',
+      step,
+      0,
+      [step],
+      Date.now(),
+      slots,
+      undefined,
+      undefined,
+      request
+    );
   return {
     engine,
     requestApproval,
@@ -246,6 +257,76 @@ function simulate(outputs: string[], texts: string[]) {
   });
   return values;
 }
+
+describe('区块引用转换', () => {
+  const block = { id: 'umgdp6lp', name: 'SHDDWDetailDrawerA' };
+  const path = '@/components/umgdp6lp.vue';
+  const wrong = '@/components/SHDDWDetailDrawerA.vue';
+  const tag = 'ShddwDetailDrawerA';
+  const source = (name: string, from: string) =>
+    `<template><h1>新</h1><${name} :row="currentRow" v-model="detailVisible" /></template>
+<script setup lang="ts">
+import ${name} from '${from}';
+</script>`;
+  const diff = (name: string, from: string) =>
+    patch('<div>旧</div>', source(name, from));
+
+  it('错误路径在审批前反馈，改用 ID 后允许归一化标签并验证读回结果', async () => {
+    const { engine, run, slots, requestApproval } = simulate(
+      [diff(block.name, wrong), diff(block.name, path)],
+      ['新']
+    );
+    Object.assign(engine.project.value, {
+      blocks: [block],
+      getBlock: () => block
+    });
+    engine.service.getFile.mockImplementation(async (id?: string) =>
+      id === block.id
+        ? { ...block, props: ['row', 'modelValue'] }
+        : engine.current.value.toDsl()
+    );
+    engine.service.parseVue
+      .mockResolvedValueOnce({ id: 'page', nodes: [{ name: tag }] })
+      .mockResolvedValueOnce({
+        id: 'page',
+        source: source(tag, path),
+        nodes: [
+          ...engine.current.value.nodes,
+          { name: tag, from: { type: 'Schema', id: block.id } }
+        ]
+      });
+    engine.applyAI.mockImplementation(async (dsl) => {
+      engine.current.value.source = dsl.source;
+      engine.current.value.nodes = dsl.nodes;
+      return true;
+    });
+    const result = await run({
+      ...edit,
+      verify: [block.name, 'detailVisible']
+    });
+    expect(slots[0].turns[0].prompt).toContain('importPath=' + path);
+    expect(slots[0].turns[1].prompt).toContain(wrong);
+    expect(slots[0].turns[1].prompt).toContain('请使用 ' + path);
+    expect(result.error).toBeNull();
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(slots[0].verification?.evidence).toContain('已核对 ' + block.name);
+  });
+
+  it('没有 verify 时也拦截重复的错误路径，不能写入', async () => {
+    const { engine, run, requestApproval, streamCompletion } = setup([
+      diff(block.name, wrong),
+      diff(block.name, wrong)
+    ]);
+    Object.assign(engine.project.value, { blocks: [block] });
+    const result = await run({ ...edit, verify: [] });
+    expect(result.error).toContain('连续两次');
+    expect(result.error).toContain(path);
+    expect(streamCompletion).toHaveBeenCalledTimes(2);
+    expect(requestApproval).not.toHaveBeenCalled();
+    expect(engine.applyAI).not.toHaveBeenCalled();
+  });
+});
 
 describe('Editor 验证链', () => {
   it.each(['diff', 'vue_code'] as const)(
@@ -730,7 +811,8 @@ describe('运行时错误归因与恢复', () => {
     expect((await run(code)).error).toContain('只能通过 setApi');
     expect(execute).toHaveBeenCalledOnce();
     expect(requestApproval).toHaveBeenCalledOnce();
-    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(engine.applyAI).toHaveBeenCalledTimes(2);
+    expect(engine.applyAI.mock.calls[1][0].source).toBe('<div>旧</div>');
   });
 
   it('拒绝审批或审批期间配置被编辑时不执行写入', async () => {
@@ -829,7 +911,8 @@ describe('运行时错误归因与恢复', () => {
     );
     await run(code);
     expect(execute.mock.calls.some(([name]) => name === 'setApi')).toBe(false);
-    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(engine.applyAI).toHaveBeenCalledTimes(2);
+    expect(engine.applyAI.mock.calls[1][0].source).toBe('<div>旧</div>');
   });
 
   it('配置修复后相同错误仍出现时立即停止', async () => {
@@ -999,4 +1082,137 @@ describe('批量创建后的写入定位', () => {
       expect(engine.applyAI).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('局部修改和失败恢复', () => {
+  const source =
+    '<template><div id="a">旧</div><div id="b">旧</div><p>无关</p></template>';
+  const repeated = patch('旧', '新');
+  it('重复命中后仍提供本轮任务、验收和冲突位置，按父节点重试', async () => {
+    const { run, slots, engine } = setup([
+      repeated,
+      repeated.replace('SEARCH', 'SEARCH #b')
+    ]);
+    engine.current.value.source = source;
+    const result = await run(
+      { ...edit, scopeIds: ['b'] },
+      '只改第二项，保留第一项'
+    );
+    const prompt = slots[0].turns[1].prompt;
+    for (const text of [
+      '只改第二项，保留第一项',
+      edit.description,
+      '目标: page',
+      '["新"]',
+      '#a',
+      '#b',
+      '失败的 SEARCH',
+      '旧'
+    ])
+      expect(prompt).toContain(text);
+    expect(result.error).toBeNull();
+    expect(engine.current.value.source).toBe(
+      source.replace('"b">旧', '"b">新')
+    );
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+  });
+
+  it('拒绝重试偏离原目标和重复冲突，保留定位信息', async () => {
+    for (const second of [patch('无关', '新'), repeated]) {
+      const { run, slots, engine, requestApproval } = setup([repeated, second]);
+      engine.current.value.source = source;
+      const result = await run(edit);
+      expect(result.error).toMatch(/原冲突片段|匹配到 2 处/);
+      expect(slots[0].turns[0].resultSummary).toContain('#b');
+      expect(requestApproval).not.toHaveBeenCalled();
+      expect(engine.applyAI).not.toHaveBeenCalled();
+    }
+  });
+
+  it('两次预览失败时还原最初版本，避免保留中途补丁', async () => {
+    vi.useFakeTimers();
+    const { run, engine, saveChat } = simulate(
+      [patch('旧', '新'), patch('新', '新标题')],
+      ['错', '错']
+    );
+    const pending = run(edit);
+    await vi.runAllTimersAsync();
+    const result = await pending;
+    expect(result.error).toContain('已恢复');
+    expect(saveChat.mock.calls.at(-1)?.[0]).toMatchObject({
+      status: 'Error',
+      message: result.error
+    });
+    expect(engine.current.value.source).toBe('<div>旧</div>');
+    expect(engine.applyAI).toHaveBeenCalledTimes(3);
+  });
+
+  it('读回期间出现用户修改时不覆盖', async () => {
+    const { run, engine } = setup([patch('旧', '新')]);
+    engine.service.getFile.mockImplementationOnce(async () => {
+      engine.current.value.source = '用户修改';
+      throw new Error('文件已变更');
+    });
+    const result = await run(edit);
+    expect(result.error).toContain('未自动恢复');
+    expect(engine.current.value.source).toBe('用户修改');
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+  });
+
+  it('转换丢失本地导入时即使未设置 verify 也不写入', async () => {
+    const { engine, run, requestApproval } = setup([
+      patch('旧', '新'),
+      patch('旧', '新')
+    ]);
+    Object.assign(engine.project.value, {
+      blocks: [{ id: 'card', name: 'ProductCard' }]
+    });
+    const nodes = [
+      { name: 'ProductCard', from: { type: 'Schema' as const, id: 'card' } }
+    ];
+    engine.current.value.nodes = nodes;
+    engine.service.parseVue.mockImplementation(async (_, dsl) => ({
+      ...dsl,
+      nodes
+    }));
+    const result = await run({ ...edit, verify: [] });
+    expect(result.error).toContain('缺少区块导入');
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
+  it('延迟显示的根组件只确认源码读回，不盲目修复或声称交互通过', async () => {
+    vi.useFakeTimers();
+    const { engine, run, slots, streamCompletion } = simulate(
+      [patch('旧', '新')],
+      []
+    );
+    engine.current.value.nodes = [
+      { id: 'layer', name: 'SideDrawer', directives: [{ name: 'vModel' }] }
+    ];
+    const pending = run(edit);
+    await vi.runAllTimersAsync();
+    expect((await pending).error).toBeNull();
+    expect(streamCompletion).toHaveBeenCalledOnce();
+    expect(slots[0].verification).toMatchObject({
+      stage: 'source',
+      passed: true
+    });
+    expect(slots[0].verification?.evidence).toContain('需触发显示');
+  });
+
+  it('无验收标记也要防止区块在解析时退化成未关联的标签', async () => {
+    const { engine, run, requestApproval } = setup([
+      patch('旧', '新'),
+      patch('旧', '新')
+    ]);
+    engine.current.value.nodes = [
+      { name: 'Item', from: { type: 'Schema', id: 'item' } }
+    ];
+    engine.service.parseVue.mockResolvedValue({
+      id: 'page',
+      nodes: [{ name: 'Item' }]
+    });
+    expect((await run({ ...edit, verify: [] })).error).toContain('丢失 Schema');
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
 });

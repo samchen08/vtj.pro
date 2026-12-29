@@ -9,6 +9,7 @@ export interface ToolCall {
 }
 
 export interface DiffPatch {
+  scope?: string;
   search: string;
   replace: string;
 }
@@ -72,21 +73,25 @@ function parseDiffPatches(diffText: string): {
 } {
   const patches: DiffPatch[] = [];
 
-  // 三标记完整匹配：SEARCH → 搜索 → ======= → 替换 → +++++++ REPLACE
-  // 注意：REPLACE 可能为空（删除操作），此时 ======= 和 +++++++ REPLACE 之间只有一个换行符
-  // \\n? 允许替换内容为空时跳过中间的换行符，避免 [\\s\\S]*? 贪婪吃掉 REPLACE 标记
-  const blockRe = new RegExp(
-    '-------\\s*SEARCH\\s*\\n([\\s\\S]*?)\\n=======\\s*\\n([\\s\\S]*?)\\n?\\+\\+\\+\\+\\+\\+\\+\\s*REPLACE\\s*',
-    'g'
-  );
-
-  let match: RegExpExecArray | null;
-  while ((match = blockRe.exec(diffText)) !== null) {
+  const blockRe =
+    /^-------[ \t]*SEARCH(?:[ \t]+#([^\s#]+))?[ \t]*\n([\s\S]*?)\n=======[ \t]*\n([\s\S]*?)^\+{7}[ \t]*REPLACE[ \t]*$/gm;
+  const text = diffText.replace(/\r\n/g, '\n');
+  for (const match of text.matchAll(blockRe)) {
+    const [, scope, search, replacement] = match;
+    if (
+      !search.trim() ||
+      /^-------[ \t]*SEARCH/m.test(search + '\n' + replacement)
+    ) {
+      return { patches: [], error: 'SEARCH 为空或补丁不完整' };
+    }
     patches.push({
-      search: match[1],
-      replace: match[2]
+      ...(scope ? { scope } : {}),
+      search,
+      replace: replacement.replace(/\n$/, '')
     });
   }
+  if (patches.length !== (text.match(/^-------[ \t]*SEARCH/gm) || []).length)
+    return { patches: [], error: 'SEARCH/REPLACE 块不完整或作用域无效' };
 
   if (patches.length === 0) {
     return { patches: [], error: '未找到有效的 SEARCH/REPLACE 块' };

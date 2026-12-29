@@ -57,6 +57,8 @@ export interface PlanStep {
   parameters?: unknown[];
   /** 保存后必须出现在源码中的稳定标记 */
   verify?: string[];
+  /** 仅允许修改这些静态 id 下的模板内容。 */
+  scopeIds?: string[];
   /** 步骤依赖（服务端 HarnessPlan 协议字段，透传保留） */
   dependsOn?: string[];
 }
@@ -103,6 +105,8 @@ export interface StepMeta {
   toolName?: string;
   parameters?: unknown[];
   verify?: string[];
+  /** 仅允许修改这些静态 id 下的模板内容。 */
+  scopeIds?: string[];
 }
 
 export type ToolDirectMode = 'off' | 'shadow' | 'on';
@@ -170,6 +174,8 @@ export interface VerificationResult {
   stage: 'runtime' | 'source' | 'api' | 'preview';
   /** 写入步骤内确实执行过且通过了 refresh，供评测识别。 */
   runtimePassed?: boolean;
+  /** 所有根节点受显示条件控制，当前只确认运行时或源码。 */
+  previewDeferred?: boolean;
   origin?: ConfigErrorSource;
   /** 由执行器记录的实测范围，不包含源码和原始响应。 */
   evidence?: string;
@@ -488,7 +494,8 @@ export interface ArchitectPlanDeps {
     stepStart: number,
     editorResults: EditorStepResult[],
     signal?: AbortSignal,
-    retrySlot?: EditorStepResult
+    retrySlot?: EditorStepResult,
+    userMessage?: string
   ) => Promise<StepExecutionResult>;
 }
 
