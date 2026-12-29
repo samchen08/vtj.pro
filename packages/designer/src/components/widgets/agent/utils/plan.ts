@@ -159,6 +159,43 @@ export function mergeWriteRefresh(plan: PlanResult): PlanResult {
   return aliases.size ? { ...plan, steps } : plan;
 }
 
+// 仅用于新规划。脚本步骤提前验收尚未使用的组件时，转换会先丢弃 import。
+// 让规划者合并关联写入，不擅自合并步骤、扩大范围或删除验收条件。
+export function splitImportIssue(steps: PlanStep[]) {
+  for (const [i, step] of steps.entries()) {
+    if (
+      step.type !== 'diff' ||
+      !step.target ||
+      !step.verify?.length ||
+      !/(?:脚本|\bscript\b)/i.test(step.description) ||
+      /模板|\btemplate\b/i.test(step.description)
+    )
+      continue;
+    const next = steps
+      .slice(i + 1)
+      .find((item) => item.toolName !== 'getCurrentFileContent');
+    if (next?.type !== 'diff' || next.target !== step.target) continue;
+    const imports = step.description
+      .split(/[，,。；;\n]/)
+      .filter(
+        (part) =>
+          /导入|引入|\bimport\b/i.test(part) &&
+          !/保留|保持|禁止|不要|不变|不改|删除|移除|\b(?:preserve|keep|remove|delete|avoid)\b/i.test(
+            part
+          )
+      );
+    const shared = step.verify.find(
+      (key) =>
+        /^[A-Z]\w+$/.test(key) &&
+        imports.some((part) => part.includes(key)) &&
+        next.verify?.includes(key) &&
+        next.description.includes(key)
+    );
+    if (shared)
+      return `步骤 ${step.id} 与 ${next.id} 分开验收同一组件 ${shared}。未使用的导入在转换时会被移除，请将导入、状态与模板使用合为同一个 diff，保留模板范围及关键验收条件。`;
+  }
+}
+
 export function validatePlan(
   plan: PlanResult,
   registry?: ToolRegistry
@@ -208,6 +245,21 @@ export function validatePlan(
     }
     if (step.target?.includes('{{')) {
       issues.push({ path: `${path}.target`, message: '不能使用模板占位符' });
+    }
+
+    if (
+      step.scopeIds !== undefined &&
+      (step.type !== 'diff' ||
+        !Array.isArray(step.scopeIds) ||
+        !step.scopeIds.length ||
+        step.scopeIds.some(
+          (id) => typeof id !== 'string' || !/^[^\s#]{1,120}$/.test(id)
+        ))
+    ) {
+      issues.push({
+        path: path + '.scopeIds',
+        message: '仅 diff 可指定非空的静态模板 id 列表，不含 #'
+      });
     }
 
     if (

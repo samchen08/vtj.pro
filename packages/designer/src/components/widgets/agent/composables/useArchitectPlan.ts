@@ -12,9 +12,14 @@ import type {
   PlanningContextRequest
 } from '../types/agent';
 import type { AgentStatusMessage } from '../utils/messages';
-import { mergeWriteRefresh, parsePlanOutput } from '../utils/plan';
+import {
+  mergeWriteRefresh,
+  parsePlanOutput,
+  splitImportIssue
+} from '../utils/plan';
 import { isDiagnosticQuestion } from '../utils/resume';
 import { deriveError } from '../utils/export';
+import { sourceContext } from '../utils/diff';
 import { pickChat } from '../utils/response';
 import { Messages } from '../utils/messages';
 import { buildSummaryPrompt } from '../utils/summary';
@@ -46,6 +51,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
 
   async function collectPlanningContext(
     request: PlanningContextRequest,
+    userMessage: string,
     signal?: AbortSignal,
     onResult?: (content: string) => void
   ): Promise<string> {
@@ -82,7 +88,11 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       results.push({
         action: call.action,
         success: result.success,
-        result: result.result,
+        result:
+          ['getFileContent', 'getCurrentFileContent'].includes(call.action) &&
+          typeof result.result === 'string'
+            ? sourceContext(result.result, userMessage, '', true)
+            : result.result,
         error: result.error
       });
       onResult?.(JSON.stringify(results, null, 2));
@@ -230,7 +240,9 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         (opts.status === 'failed' &&
           opts.stepsJson.some((step) => step.type === 'replan'))
           ? false
-          : !verifications.some((v) => v.stage === 'source') &&
+          : !verifications.some(
+                (v) => v.stage === 'source' || v.previewDeferred
+              ) &&
               verifications.some(
                 (v) => v.stage === 'preview' || v.stage === 'api'
               ) &&
@@ -365,7 +377,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         Date.now(),
         round.editorResults,
         signal,
-        i === startStep ? retrySlot : undefined
+        i === startStep ? retrySlot : undefined,
+        round.userMessage || userMessage
       );
       const slot =
         (i === startStep && retrySlot) ||
@@ -573,7 +586,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         const issue =
           plan.safety !== 'readonly' && planningProject?.id !== current?.id
             ? '规划期间项目已切换，请在当前项目中重新发起任务'
-            : creationIssue(plan.steps, current) ||
+            : splitImportIssue(plan.steps) ||
+              creationIssue(plan.steps, current) ||
               accessPlanIssue(plan.steps, userMessage, current);
         if (issue) {
           planError = issue;
@@ -598,6 +612,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         try {
           context = await collectPlanningContext(
             parsed.preflight!,
+            userMessage,
             signal,
             (content) => {
               context = content;

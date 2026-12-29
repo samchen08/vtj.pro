@@ -562,7 +562,10 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
           JSON.stringify({
             needsContext: {
               skills: ['tools', 'page'],
-              queries: ['getMenus']
+              queries: [
+                'getMenus',
+                { action: 'getFileContent', parameters: ['test'] }
+              ]
             }
           })
         );
@@ -580,12 +583,20 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
         return planStreamResult();
       });
     const execute = vi.fn(async (action: string) =>
-      action === 'getSkills' ? 'page docs' : []
+      action === 'getSkills'
+        ? 'page docs'
+        : action === 'getFileContent'
+          ? 'ordinary line\n'.repeat(12000) + '<h2>消息</h2>'
+          : []
     );
     const tools: Record<string, any> = {
       getSkills: {
         name: 'getSkills',
         parameters: [{ name: 'id', type: 'string', required: true, rest: true }]
+      },
+      getFileContent: {
+        name: 'getFileContent',
+        parameters: [{ name: 'id', type: 'string', required: true }]
       },
       getMenus: { name: 'getMenus', parameters: [] }
     };
@@ -613,6 +624,9 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
       })
     );
     const preflightPrompt = vi.mocked(deps.postChat).mock.calls[0][0].prompt;
+    expect(preflightPrompt.length).toBeLessThan(40000);
+    expect(preflightPrompt).toContain('<h2>消息</h2>');
+    expect(preflightPrompt).toContain('源码节选');
     expect(preflightPrompt).toContain('[本轮原始需求]\n消息');
     expect(preflightPrompt.indexOf('[本轮原始需求]')).toBeGreaterThan(
       preflightPrompt.indexOf('[规划前预检结果]')

@@ -231,10 +231,12 @@ export async function executeTool(
       if (result === true && target?.nodes?.length) {
         const observed = await inspectPreview(engine, target, previous, signal);
         const error =
-          observed.status === 'passed' ? undefined : observed.message;
+          observed.status === 'passed' || observed.status === 'deferred'
+            ? undefined
+            : observed.message;
         output.duration = Date.now() - startTime;
         output.verification = verification(
-          'preview',
+          observed.status === 'deferred' ? 'runtime' : 'preview',
           output.duration,
           error
             ? output.verification.evidence
@@ -242,6 +244,8 @@ export async function executeTool(
           error
         );
         output.verification.runtimePassed = true;
+        if (observed.status === 'deferred')
+          output.verification.previewDeferred = true;
         if (error) {
           output.success = false;
           output.error = error;

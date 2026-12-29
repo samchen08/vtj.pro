@@ -666,6 +666,9 @@ importers:
       '@vtj/utils':
         specifier: workspace:~
         version: link:../utils
+      '@vue/compiler-dom':
+        specifier: ~3.5.13
+        version: 3.5.41
       '@vue/devtools-core':
         specifier: ~8.0.2
         version: 8.0.7(vue@3.5.41(typescript@5.9.3))
