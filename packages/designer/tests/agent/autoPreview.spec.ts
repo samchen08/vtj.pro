@@ -422,3 +422,145 @@ it('最终复验保留条件组件的待交互状态，不把普通刷新当作�
   const unavailable = await finalPreview(engine);
   expect(unavailable.passed).toBe(false);
 });
+
+describe('独立区块及条件内容', () => {
+  const panel: BlockSchema = {
+    id: block.id,
+    name: 'InventoryLookup',
+    props: [{ name: 'visible', type: ['Boolean'], default: false }],
+    emits: ['update:visible', 'close'],
+    nodes: [
+      {
+        id: 'layer',
+        name: 'View',
+        props: { class: { type: 'JSExpression', value: 'this.layerClass' } },
+        children: [
+          { id: 'caption', name: 'Text', children: '库存' },
+          {
+            id: 'tab',
+            name: 'View',
+            directives: [
+              {
+                name: 'vIf',
+                value: { type: 'JSExpression', value: 'this.active' }
+              }
+            ],
+            children: [{ id: 'code', name: 'Text', children: '批次号' }]
+          }
+        ]
+      }
+    ]
+  };
+
+  function prepare(open: boolean, type = 'block') {
+    vi.useFakeTimers();
+    const engine = createEngine();
+    Object.assign(engine.project.value!, {
+      currentFile: { type },
+      platform: 'uniapp'
+    });
+    Object.assign(engine.simulator.renderer!.context, {
+      $props: { visible: open }
+    });
+    document.body.innerHTML =
+      '<div data-vtj="layer" style="opacity:0"><span data-vtj="caption">库存</span></div>';
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 35)
+    );
+    return async (dsl = panel, markers: string[] = []) => {
+      const result = inspectPreview(engine, dsl, Symbol(), undefined, [], {
+        markers
+      });
+      await vi.runAllTimersAsync();
+      return (await result).status;
+    };
+  }
+
+  it('布尔显示属性控制的动态根允许关闭，已打开、普通页面和普通表单仍检查白屏', async () => {
+    expect(await prepare(false)()).toBe('deferred');
+    expect(await prepare(true)()).toBe('mismatch');
+    expect(await prepare(false, 'page')()).toBe('mismatch');
+    expect(
+      await prepare(false)({
+        ...panel,
+        props: [{ name: 'modelValue', type: 'Boolean', default: false }],
+        emits: ['update:modelValue']
+      })
+    ).toBe('mismatch');
+    const web = {
+      ...panel,
+      nodes: [
+        {
+          ...panel.nodes![0],
+          name: 'div',
+          children: [{ id: 'caption', name: 'h2', children: '库存' }]
+        }
+      ]
+    };
+    expect(await prepare(false)(web)).toBe('deferred');
+  });
+
+  it('其他节点可见不代表未激活标签的内容已验收，展开后核对实际文字', async () => {
+    const check = prepare(true);
+    const root = document.querySelector<HTMLElement>('[data-vtj="layer"]')!;
+    root.style.opacity = '1';
+    expect(await check(panel, ['批次号'])).toBe('deferred');
+    root.insertAdjacentHTML('beforeend', '<span data-vtj="code">错误</span>');
+    expect(await check(panel, ['批次号'])).toBe('mismatch');
+    root.lastElementChild!.textContent = '批次号';
+    expect(await check(panel, ['批次号'])).toBe('passed');
+  });
+
+  it('空循环可延后，已挂载的透明节点不能用 v-if 掩盖', async () => {
+    const check = prepare(false);
+    expect(
+      await check({
+        ...block,
+        nodes: [{ id: 'empty', name: 'li', directives: [{ name: 'vFor' }] }]
+      })
+    ).toBe('deferred');
+    expect(
+      await check({
+        ...block,
+        nodes: [{ id: 'layer', name: 'div', directives: [{ name: 'vIf' }] }]
+      })
+    ).toBe('mismatch');
+  });
+
+  it('空容器和完全移出视口的内容都不足以证明显示成功', async () => {
+    const check = prepare(true);
+    document.body.innerHTML = '<div data-vtj="layer"></div>';
+    expect(
+      await check({ ...block, nodes: [{ name: 'div', id: 'layer' }] })
+    ).toBe('deferred');
+    const el = document.body.firstElementChild!;
+    el.getBoundingClientRect = () => new DOMRect(5000, 0, 100, 30);
+    el.textContent = '内容';
+    expect(
+      await check({
+        ...block,
+        nodes: [{ name: 'div', id: 'layer', children: '内容' }]
+      })
+    ).toBe('deferred');
+  });
+
+  it('独立刷新缺少新渲染时只保留运行时证据，切换文件时仍须停止', async () => {
+    vi.useFakeTimers();
+    const engine = createEngine();
+    Object.assign(engine, {
+      current: { value: { id: block.id, toDsl: () => block } },
+      toolRegistry: { execute: async () => true }
+    });
+    const check = finalPreview(engine);
+    await vi.runAllTimersAsync();
+    expect(await check).toMatchObject({
+      stage: 'runtime',
+      passed: true,
+      previewDeferred: true
+    });
+    const switched = finalPreview(engine);
+    engine.current.value = null;
+    await vi.runAllTimersAsync();
+    expect((await switched).passed).toBe(false);
+  });
+});

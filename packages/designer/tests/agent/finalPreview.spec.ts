@@ -1,10 +1,81 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { inspectApplication } from '../../src/components/widgets/agent/utils/finalPreview';
+import {
+  finalPreview,
+  finalPreviewScope,
+  inspectApplication
+} from '../../src/components/widgets/agent/utils/finalPreview';
+import type { Engine } from '../../src/framework';
+import type { EditorStepResult } from '../../src/components/widgets/agent/types/agent';
 
 afterEach(() => {
   vi.useRealTimers();
   expect(document.querySelector('iframe[data-vtj-check]')).toBeNull();
 });
+
+it('非首页整页写入仅复验该页，混合计划中的局部编辑不扩大检查范围', async () => {
+  vi.useFakeTimers();
+  const pages = [
+    { id: 'home', name: 'Home', routePath: '/home' },
+    { id: 'target', name: 'Report', routePath: '/report' }
+  ];
+  const project = {
+    platform: 'web',
+    homepage: 'home',
+    getPages: () => pages,
+    getFile: (id: string) => pages.find((p) => p.id === id),
+    toDsl: () => ({})
+  };
+  const getFile = vi.fn(async (id: string) => ({ id }));
+  const engine = {
+    project: { value: project },
+    service: { getFile }
+  } as unknown as Engine;
+  const results = pages.map(({ id }) => ({
+    step: { type: id === 'home' ? 'diff' : 'vue_code' },
+    done: true,
+    turns: [{ dsl: { id } }]
+  })) as EditorStepResult[];
+  const scope = finalPreviewScope(engine.project.value!, results);
+  expect(scope).toBe('pages');
+  const pending = finalPreview(
+    engine,
+    () => '/preview/#/',
+    undefined,
+    results,
+    scope
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  const frame = document.querySelector('iframe')!;
+  expect(frame.src).toContain('#/report');
+  const doc = frame.contentDocument!;
+  doc.write('<html><body><div data-v-app><h1>报表</h1></div></body></html>');
+  doc.documentElement.dataset.vtjPage = 'target';
+  doc.querySelector('h1')!.getBoundingClientRect = () =>
+    new DOMRect(0, 0, 80, 30);
+  await vi.advanceTimersByTimeAsync(1400);
+  expect((await pending).passed).toBe(true);
+  expect(getFile).toHaveBeenCalledOnce();
+  expect(getFile).toHaveBeenCalledWith('target', {});
+});
+
+it.each([0, 5000])(
+  '纯 CSS 动画在视口内才可作为展示证据，横坐标 %i',
+  async (left) => {
+    vi.useFakeTimers();
+    const check = inspectApplication('/preview/', 'home').catch(
+      (error: Error) => error.message
+    );
+    const doc = document.querySelector('iframe')!.contentDocument!;
+    doc.write(
+      '<html><body><div data-v-app><div style="animation-name:spin;background-color:red"></div></div></body></html>'
+    );
+    doc.documentElement.dataset.vtjPage = 'home';
+    doc.querySelector('div div')!.getBoundingClientRect = () =>
+      new DOMRect(left, 0, 80, 30);
+    await vi.advanceTimersByTimeAsync(20500);
+    expect(await check).toContain(left ? '没有可见内容' : '检测到可见内容');
+  }
+);
 
 it.each([true, false])(
   '响应式应用复用独立预览，390px 内容可见为 %s',

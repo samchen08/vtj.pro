@@ -153,6 +153,11 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(round.architectAnswer).toContain('规划校验失败');
     expect(round.architectRecords?.[0].error).toContain('answer');
     expect(round.architectPlan?.steps).toEqual([]);
+    expect(deps.saveTrace.mock.calls[0][0]).toMatchObject({
+      retries: 1,
+      errorCategory: undefined,
+      finalStatus: 'completed'
+    });
     expect(round.checkpointId).toBeUndefined();
   });
 
@@ -269,6 +274,34 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(deps.statusType.value).toBe('info');
   });
 
+  it.each(['绑定追踪', '保存无效规划'])(
+    '%s时取消不会启动额外生成或累计重试',
+    async (phase) => {
+      const controller = new AbortController();
+      const deps = createDeps();
+      const round = createRound();
+      const beforeStream = phase === '绑定追踪';
+      const api = beforeStream ? deps.updateTopic : deps.saveChat;
+      api.mockImplementationOnce(async () => {
+        controller.abort();
+        return {};
+      });
+      await useArchitectPlan(deps).executeArchitectPlan(
+        'topic',
+        'chat',
+        'user',
+        'trace',
+        '消息',
+        round,
+        controller.signal
+      );
+      expect(deps.streamCompletion).toHaveBeenCalledTimes(beforeStream ? 0 : 1);
+      expect(round.architectRetryCount || 0).toBe(0);
+      expect(deps.saveTrace).not.toHaveBeenCalled();
+      expect(deps.statusText.value).toBe('已取消');
+    }
+  );
+
   it('marks the topic as failed after retry when no valid plan json is returned', async () => {
     const deps = createDeps({
       streamCompletion: vi.fn(async (_t: string, _c: string, onChunk: any) => {
@@ -288,24 +321,26 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(deps.statusText.value).toContain('未生成有效计划');
     expect(deps.statusType.value).toBe('danger');
     expect(deps.callLog.map(([name]) => name)).toEqual([
+      'updateTopic',
       'saveChat',
       'saveChat',
       'updateTopic',
       'saveTrace'
     ]);
     // 第一次保存为 Failed 标记的无效输出（供后端识别重试场景），第二次保存最终流式输出
-    expect(deps.callLog[0][1].status).toBe('Failed');
-    expect(deps.callLog[0][1].attempt).toBe(1);
-    expect(deps.callLog[0][1].content).toBe('plain text without plan json');
-    expect(deps.callLog[0][1].tokens).toBe(20);
-    expect(deps.callLog[1][1].attempt).toBe(2);
+    expect(deps.callLog[1][1].status).toBe('Failed');
+    expect(deps.callLog[1][1].attempt).toBe(1);
+    expect(deps.callLog[1][1].content).toBe('plain text without plan json');
     expect(deps.callLog[1][1].tokens).toBe(20);
+    expect(deps.callLog[2][1].attempt).toBe(2);
+    expect(deps.callLog[2][1].tokens).toBe(20);
     const updateBody = deps.callLog.find(
-      ([name]) => name === 'updateTopic'
+      ([name, body]) => name === 'updateTopic' && body.status === 'failed'
     )![1];
     expect(updateBody.status).toBe('failed');
     const traceBody = deps.callLog.find(([name]) => name === 'saveTrace')![1];
     expect(traceBody.finalStatus).toBe('failed');
+    expect(traceBody.retries).toBe(1);
     expect(traceBody.planJson).toBeNull();
     expect(traceBody.stepsJson).toHaveLength(2);
     expect(traceBody.stepsJson[0]).toMatchObject({
@@ -639,6 +674,7 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
       expect.any(Function)
     );
     expect(round.architectAnswer).toBe('已完成规划');
+    expect(deps.saveTrace.mock.calls[0][0].retries).toBe(0);
     const traceBody = deps.callLog.find(([name]) => name === 'saveTrace')![1];
     expect(traceBody.stepsJson).toEqual([
       expect.objectContaining({
@@ -658,6 +694,67 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
       })
     ]);
   });
+
+  it('本轮耗时包含规划，只累计本轮各步骤的实际纠错', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      const deps = createDeps({
+        streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+          now.mockReturnValue(1600);
+          onChunk(PLAN_JSON);
+          return planStreamResult();
+        }),
+        executeEditorStep: vi.fn(async (_t, _u, _s, i) => ({
+          content: 'ok',
+          error: null,
+          tokens: 3,
+          duration: 0,
+          retries: i + 1
+        }))
+      });
+      await useArchitectPlan(deps).executeArchitectPlan(
+        't',
+        'c',
+        'u',
+        'new',
+        '需求',
+        createRound()
+      );
+      expect(deps.saveTrace.mock.calls[0][0]).toMatchObject({
+        totalDuration: 600,
+        totalTokens: 46,
+        retries: 3,
+        planRevisions: 0
+      });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it.each(['', '规划失败'])(
+    '重新规划区分取消恢复和失败重试 %s',
+    async (architectError) => {
+      const deps = createDeps({
+        streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+          onChunk('{"answer":"答复"}');
+          return planStreamResult();
+        })
+      });
+      await useArchitectPlan(deps).executeArchitectPlan(
+        't',
+        'c',
+        'u',
+        'new',
+        '需求',
+        createRound({ architectError, architectRetryCount: 8 }),
+        undefined,
+        true
+      );
+      expect(deps.saveTrace.mock.calls[0][0].retries).toBe(
+        architectError ? 1 : 0
+      );
+    }
+  );
 
   it('executes all steps, generates a summary and completes the topic', async () => {
     const checkpointHistory = {
@@ -703,6 +800,7 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(deps.statusType.value).toBe('success');
 
     expect(deps.callLog.map(([name]) => name)).toEqual([
+      'updateTopic',
       'saveChat',
       'updateTopic',
       'postChat',
@@ -710,10 +808,14 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
       'updateTopic',
       'saveTrace'
     ]);
-    const executingBody = deps.callLog[1][1];
+    expect(deps.callLog[0][1]).toMatchObject({
+      traceId: 'trace',
+      status: 'planning'
+    });
+    const executingBody = deps.callLog[2][1];
     expect(executingBody.status).toBe('executing');
-    expect(deps.callLog[4][1].status).toBe('completed');
-    const traceBody = deps.callLog[5][1];
+    expect(deps.callLog[5][1].status).toBe('completed');
+    const traceBody = deps.callLog[6][1];
     expect(traceBody.finalStatus).toBe('completed');
     expect(traceBody.stepsJson).toHaveLength(3);
     expect(traceBody.stepsJson[0]).toMatchObject({
@@ -729,6 +831,37 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(traceBody.totalTokens).toBe(60);
     expect(checkpointHistory.add).toHaveBeenCalledOnce();
     expect(traceBody.checkpointId).toBe('checkpoint');
+  });
+
+  it('总结保存失败仍计入已生成的用量，不把未重试的失败算作重试', async () => {
+    const deps = createDeps({
+      streamCompletion: vi.fn(async (_t, _c, onChunk) => {
+        onChunk(PLAN_JSON);
+        return planStreamResult();
+      }),
+      saveChat: vi.fn(async (body) => {
+        if (body.id === 'summary-chat') throw new Error('总结保存失败');
+      })
+    });
+    await useArchitectPlan(deps).executeArchitectPlan(
+      'topic',
+      'chat',
+      'user',
+      'trace',
+      '需求',
+      createRound()
+    );
+    const trace = deps.saveTrace.mock.calls[0][0];
+    expect(trace).toMatchObject({
+      totalTokens: 40,
+      retries: 0,
+      finalStatus: 'failed'
+    });
+    expect(trace.stepsJson.at(-1)).toMatchObject({
+      stepId: 'summary',
+      status: 'failed',
+      tokens: 20
+    });
   });
 
   it('marks the topic as failed when a step reports an error', async () => {
@@ -809,6 +942,8 @@ describe('useArchitectPlan.executeArchitectPlan', () => {
     expect(round.editorResults[0].content).toBe('已完成');
     expect(round.editorResults[1].error).toBeNull();
     const traceBody = deps.callLog.find(([name]) => name === 'saveTrace')![1];
+    expect(traceBody).toMatchObject({ retries: 1, totalTokens: 5 });
+    expect(traceBody.stepsJson[0]).toMatchObject({ tokens: 0, duration: 0 });
     expect(traceBody.stepsJson.map((item: any) => item.status)).toEqual([
       'completed',
       'completed'
@@ -947,6 +1082,7 @@ describe('useArchitectPlan.resumeEditorPlan', () => {
     expect(buildSummaryPrompt).toHaveBeenCalledTimes(1);
     const traceBody = deps.callLog.find(([name]) => name === 'saveTrace')![1];
     expect(traceBody.finalStatus).toBe('completed');
+    expect(traceBody.retries).toBe(0);
     expect(traceBody.stepsJson).toHaveLength(2);
     const updateBodies = deps.callLog.filter(
       ([name]) => name === 'updateTopic'
@@ -1030,6 +1166,7 @@ describe('useArchitectPlan.resumeEditorPlan', () => {
     expect(buildSummaryPrompt).toHaveBeenCalledTimes(1);
     const traceBody = deps.callLog.find(([name]) => name === 'saveTrace')![1];
     expect(traceBody.finalStatus).toBe('completed');
+    expect(traceBody.retries).toBe(0);
     expect(traceBody.stepsJson).toHaveLength(2);
     expect(deps.statusText.value).toBe('任务总结已生成');
     expect(deps.statusType.value).toBe('success');
@@ -1053,6 +1190,76 @@ describe('useArchitectPlan.resumeEditorPlan', () => {
 });
 
 describe('最终应用预览', () => {
+  it.each(['diff', 'vue_code', 'setApi'])(
+    '%s 局部编辑或接口配置不因无关首页失败，也不提升待验证状态',
+    async (kind) => {
+      const step: PlanResult['steps'][number] = {
+        id: 'edit',
+        description: '编辑',
+        type: kind === 'diff' || kind === 'vue_code' ? kind : 'tool_call',
+        toolName: kind === 'setApi' ? kind : undefined
+      };
+      const round = createRound({
+        architectPlan: { intent: '局部修改', safety: 'write', steps: [step] },
+        editorResults: [
+          {
+            step,
+            stepIdx: 0,
+            done: true,
+            error: null,
+            content: '',
+            reasoning: '',
+            turns:
+              kind === 'setApi'
+                ? []
+                : [
+                    {
+                      turn: 0,
+                      type: kind,
+                      content: '',
+                      reasoning: '',
+                      dsl: { id: kind === 'diff' ? 'home' : 'block' }
+                    }
+                  ],
+            verification: {
+              stage: kind === 'setApi' ? 'api' : 'source',
+              previewDeferred: kind !== 'setApi',
+              passed: true,
+              errors: [],
+              duration: 1
+            }
+          }
+        ]
+      });
+      const project = {
+        platform: 'web',
+        homepage: 'home',
+        getPages: () => [{ id: 'home' }]
+      };
+      const getPreviewPath = vi.fn(() => {
+        throw new Error('首页需要登录');
+      });
+      const deps = createDeps({
+        getEngine: () => ({ project: { value: project } }),
+        getPreviewPath
+      });
+      await useArchitectPlan(deps).resumeEditorPlan(
+        'topic',
+        'u',
+        'trace',
+        '消息',
+        round
+      );
+      expect(getPreviewPath).not.toHaveBeenCalled();
+      expect(deps.saveTrace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          finalStatus: 'completed',
+          verificationPassed: kind === 'setApi' ? true : undefined
+        })
+      );
+    }
+  );
+
   it('先通过页面预览再写全局配置，独立预览失败必须撤销成功判定；重试总结重新验收', async () => {
     const steps: PlanResult['steps'] = [
       { id: 's21', type: 'vue_code', description: '生成首页' },
@@ -1091,6 +1298,7 @@ describe('最终应用预览', () => {
     vi.useFakeTimers();
     try {
       const run = resumeEditorPlan('topic', 'user', 'trace', '消息', round);
+      await vi.advanceTimersByTimeAsync(0);
       const frame = document.querySelector('iframe')!;
       frame.contentDocument!.write('<html><body></body></html>');
       frame.contentDocument!.documentElement.dataset.vtjError = '初始化异常';
@@ -1107,6 +1315,7 @@ describe('最终应用预览', () => {
       );
       expect(document.querySelector('iframe')).toBeNull();
       const retry = retrySummary('topic', 'user', 'trace2', '消息', round);
+      await vi.advanceTimersByTimeAsync(0);
       const doc = document.querySelector('iframe')!.contentDocument!;
       doc.write('<html><body></body></html>');
       doc.documentElement.dataset.vtjPage = 'home';
@@ -1119,6 +1328,7 @@ describe('最终应用预览', () => {
       expect(deps.saveTrace).toHaveBeenLastCalledWith(
         expect.objectContaining({
           finalStatus: 'completed',
+          retries: 1,
           verificationPassed: true
         })
       );
@@ -1227,6 +1437,7 @@ describe('最终验收后重新规划', () => {
           outcome === '成功' ? 'completed' : 'failed'
         );
         expect(trace.stepsJson[0].content).toContain('/page/bad');
+        expect(trace.planRevisions).toBe(1);
         if (outcome !== '拒绝')
           expect(trace.verificationPassed).toBe(outcome === '成功');
       }

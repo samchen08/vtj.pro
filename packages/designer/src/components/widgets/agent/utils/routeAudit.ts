@@ -17,32 +17,57 @@ export function menuPaths(dsl: unknown) {
     const path = raw.replace(/^#/, '').split(/[?#]/)[0];
     if (/^\/(?!\/)/.test(path) && !/[\$`{}]/.test(path)) paths.add(path);
   };
-  function visit(item: unknown, key = '', binding = '') {
+  // 文件、接口等业务对象也有 path 和 index。仅从导航绑定、菜单数据
+  // 或显式路由调用提取地址，不能据普通字段产生自动修复计划。
+  function visit(item: unknown, key = '', binding = '', menu = false) {
+    const routeField = (name: string, parent: string) =>
+      (menu && /^(path|to|route|index)$/.test(name)) ||
+      (name === 'to' && (!parent || parent === 'props'));
     if (typeof item === 'string') {
-      if (
-        /^(path|to|route|index)$/.test(key) ||
-        (key === 'href' && item.startsWith('#/'))
-      )
+      if (routeField(key, binding) || (key === 'href' && item.startsWith('#/')))
         add(item);
       // 绑定的菜单数组、计算属性和事件在 DSL 中保存为表达式或函数。
       if (key !== 'value') return;
       if (
+        (menu || binding === 'to') &&
         /^(path|to|route|index)$/.test(binding) &&
         /^['"`].+['"`]$/.test(item)
       )
         add(item.slice(1, -1));
-      const pattern =
-        /(?:\b(?:path|to|route|index)['"]?\s*:|(?:\brouter|\b__router)\s*\.\s*(?:replace|push)\s*\(|^\s*(?=['"`]\/page\/))\s*['"`](#?\/[^'"`\s]*)['"`](?!\s*\+)/gi;
-      for (const match of item.matchAll(pattern)) add(match[1]);
+      const jump =
+        /(?:\brouter|\b__router)\s*\.\s*(?:replace|push)\s*\(\s*(?:\{\s*['"]?path['"]?\s*:\s*)?['"`](#?\/[^'"`\s]*)['"`](?!\s*\+)/g;
+      if (
+        item.includes('router') &&
+        hasCode(
+          { type: 'JSExpression', value: item },
+          /(?:\$router|__router|router) \. (?:push|replace) \(/
+        )
+      ) {
+        for (const match of item.matchAll(jump)) add(match[1]);
+      }
+      if (menu) {
+        const path =
+          /\b(?:path|to|route|index)['"]?\s*:\s*['"`](#?\/[^'"`\s]*)['"`](?!\s*\+)/g;
+        for (const match of item.matchAll(path)) add(match[1]);
+      }
     } else if (item && typeof item === 'object') {
-      for (const [name, value] of Object.entries(item)) visit(value, name, key);
+      for (const [name, value] of Object.entries(item)) {
+        const nav =
+          /^(?:(?:menu|nav|navigation|tab|link)(?:s|List|Items|Data)?|routes)$/i.test(
+            name
+          ) ||
+          (name === 'props' &&
+            'name' in item &&
+            /(?:MenuItem|RouterLink|TabBarItem)$/i.test(String(item.name)));
+        visit(value, name, key, menu || nav);
+      }
     }
   }
   visit(dsl);
   return [...paths];
 }
 
-function eligible(page: PageFile) {
+export function previewablePage(page: PageFile) {
   return !page.layout && !page.hidden && !getPageRoutePath(page).includes(':');
 }
 
@@ -64,25 +89,49 @@ export function matchRoutes(pages: PageFile[]) {
     path === '/' ? '/' : router.resolve({ path }, START_LOCATION).name;
 }
 
+/** 单文件编辑不启动全站复验，但仍需拦截本次新引入的失效导航。 */
+export function newRouteIssue(
+  before: unknown,
+  after: unknown,
+  pages: PageFile[]
+) {
+  if (!pages.length) return;
+  const existing = new Set(menuPaths(before));
+  const added = menuPaths(after).filter((path) => !existing.has(path));
+  if (!added.length) return;
+  const matches = matchRoutes(pages);
+  const missing = added.filter((path) => !matches(path));
+  if (missing.length) return '新增导航路由不存在 ' + missing.join('、');
+}
+
 export async function auditRoutes(
   engine: Engine,
   results: EditorStepResult[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  application = true
 ) {
   const project = engine.project.value!;
   const pages = project.getPages();
   const issues: RouteIssue[] = [];
   const versions = new Map<string, Record<string, unknown>>();
+  const fullPages = new Set<string>();
   for (const result of results) {
     for (const turn of result.turns) {
-      if (turn.dsl?.id && !result.error && result.done)
-        versions.set(turn.dsl.id, turn.dsl);
+      if (!turn.dsl?.id || result.error || !result.done) continue;
+      if (
+        result.step?.type === 'vue_code' &&
+        pages.some((p) => p.id === turn.dsl?.id)
+      )
+        fullPages.add(turn.dsl.id);
+      versions.set(turn.dsl.id, turn.dsl);
     }
   }
-  const written = new Set(versions.keys());
+  const written = application ? new Set(versions.keys()) : fullPages;
   const home = pages.find((page) => page.id === project.homepage);
-  if (home?.layout || (project.homepage && !home)) {
-    const child = (home ? flattenPages(home.children) : pages).find(eligible);
+  if (application && (home?.layout || (project.homepage && !home))) {
+    const child = (home ? flattenPages(home.children) : pages).find(
+      previewablePage
+    );
     issues.push({
       message: '首页没有指向可展示的内容页',
       homepage:
@@ -98,7 +147,7 @@ export async function auditRoutes(
   const redirects = new Map<string, string>();
   const schema = project.toDsl();
   const menus: { id: string; paths: string[] }[] = [];
-  const targets = pages.filter((p) => written.has(p.id) && eligible(p));
+  const targets = pages.filter((p) => written.has(p.id) && previewablePage(p));
   for (const id of written) {
     if (signal?.aborted || engine.project.value !== project)
       throw new Error('预览已取消或项目已切换');
@@ -167,7 +216,12 @@ export async function auditRoutes(
       });
   }
   // 仅对能唯一定位的主菜单检查遗漏，避免把详情页、登录页或旧页面强行加入菜单。
-  if (menus.length === 1 && targets.length > 1 && !project.globals?.access) {
+  if (
+    application &&
+    menus.length === 1 &&
+    targets.length > 1 &&
+    !project.globals?.access
+  ) {
     const [menu] = menus;
     const linked = new Set(menu.paths.map(matches));
     const absent = targets.filter(

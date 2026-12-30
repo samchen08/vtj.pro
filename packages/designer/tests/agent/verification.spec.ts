@@ -24,6 +24,29 @@ afterEach(() => {
 });
 
 describe('写入验证', () => {
+  it('不重新校验未改变的区块绑定，新增和改动的绑定仍需读取声明', async () => {
+    const getFile = vi.fn().mockRejectedValue(new Error('临时不可用'));
+    const engine = {
+      project: { value: { toDsl: () => ({}), getBlock: () => ({}) } },
+      service: { getFile }
+    } as unknown as Parameters<typeof blockBindingError>[0];
+    const child = {
+      id: 'old',
+      name: 'RowItem',
+      from: { type: 'Schema' as const, id: 'child' },
+      props: { title: '旧' }
+    };
+    const next = { ...child, id: 'new' };
+    expect(await blockBindingError(engine, [next], [child])).toBeUndefined();
+    expect(getFile).not.toHaveBeenCalled();
+    expect(
+      await blockBindingError(engine, [{ ...next, props: {} }], [child])
+    ).toContain('无法读取');
+    expect(await blockBindingError(engine, [next, next], [child])).toContain(
+      '无法读取'
+    );
+  });
+
   it.each(['setApi', 'setApis'])(
     '%s 规划时区分更新模拟数据与仅切换开关',
     (toolName) => {

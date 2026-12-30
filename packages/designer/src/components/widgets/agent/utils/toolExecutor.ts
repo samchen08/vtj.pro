@@ -109,6 +109,7 @@ export async function executeTool(
       }
     }
     // 独立刷新同样查看当前画面。写入内的刷新没有 step，由写入流程在读回后核对。
+    const targetProject = engine.project?.value;
     const target =
       action === 'refresh' && step?.toolName === 'refresh'
         ? engine.current?.value?.toDsl()
@@ -230,13 +231,18 @@ export async function executeTool(
       );
       if (result === true && target?.nodes?.length) {
         const observed = await inspectPreview(engine, target, previous, signal);
+        if (
+          engine.current.value?.id !== target.id ||
+          targetProject !== engine.project.value
+        )
+          throw new Error('文件或项目已切换，停止验证');
+        const deferred =
+          observed.status === 'deferred' || observed.status === 'unavailable';
         const error =
-          observed.status === 'passed' || observed.status === 'deferred'
-            ? undefined
-            : observed.message;
+          observed.status === 'mismatch' ? observed.message : undefined;
         output.duration = Date.now() - startTime;
         output.verification = verification(
-          observed.status === 'deferred' ? 'runtime' : 'preview',
+          deferred ? 'runtime' : 'preview',
           output.duration,
           error
             ? output.verification.evidence
@@ -244,8 +250,7 @@ export async function executeTool(
           error
         );
         output.verification.runtimePassed = true;
-        if (observed.status === 'deferred')
-          output.verification.previewDeferred = true;
+        if (deferred) output.verification.previewDeferred = true;
         if (error) {
           output.success = false;
           output.error = error;

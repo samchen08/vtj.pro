@@ -30,7 +30,7 @@ import {
   planningMeta
 } from '../utils/application';
 import { repairSteps } from '../utils/routeAudit';
-import { finalPreview } from '../utils/finalPreview';
+import { finalPreview, finalPreviewScope } from '../utils/finalPreview';
 import { executeTool } from '../utils/toolExecutor';
 import { validateToolParameters } from '../utils/directTool';
 
@@ -130,11 +130,12 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
   }
 
   function classifyError(steps: StepRecord[]): string | undefined {
-    const failedCheck = steps.find(
-      (step) => step.verification?.passed === false
-    );
-    if (failedCheck) return failedCheck.verification?.stage;
-    const error = steps.find((step) => step.error)?.error || '';
+    // 规划纠错后可能已恢复，按最后一次未通过的检查或步骤归因。
+    const last = [...steps]
+      .reverse()
+      .find((step) => step.error || step.verification?.passed === false);
+    if (last?.verification?.passed === false) return last.verification.stage;
+    const error = last?.error || '';
     if (!error) return;
     if (/拒绝|审批/.test(error)) return 'approval_rejected';
     if (/refresh|运行时/.test(error)) return 'runtime';
@@ -152,6 +153,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     signal?: AbortSignal
   ): Promise<number> {
     setStatus(Messages.generatingSummary);
+    let tokens = 0;
 
     try {
       const summaryChatRes = await postChat({
@@ -174,7 +176,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
           round.summaryReasoning += reasoning;
         }
       );
-      if (signal?.aborted) return 0;
+      tokens = summaryResult.usage?.total_tokens || 0;
+      if (signal?.aborted) return tokens;
 
       await saveChat(
         buildChatSaveBody({
@@ -183,10 +186,9 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
           userId,
           content: round.summaryText,
           result: summaryResult,
-          tokens: summaryResult.usage?.total_tokens || 0
+          tokens
         })
       );
-      return summaryResult.usage?.total_tokens || 0;
     } catch (e: any) {
       round.summaryError = e.message || String(e);
       console.error('[useArchitectPlan]', '总结生成失败', {
@@ -195,8 +197,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         error: e.message,
         stack: e.stack
       });
-      return 0;
     }
+    return tokens;
   }
 
   /**
@@ -209,6 +211,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     planJson?: PlanResult | null;
     stepsJson: StepRecord[];
     totalTokens: number;
+    retries: number;
     startTime: number;
     model?: string;
     checkpointId?: string;
@@ -228,7 +231,9 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       stepsJson: opts.stepsJson,
       finalStatus: opts.status,
       totalTokens: opts.totalTokens,
-      totalDuration: Date.now() - opts.startTime,
+      totalDuration: Math.max(0, Date.now() - opts.startTime),
+      retries: opts.retries,
+      planRevisions: opts.stepsJson.filter((s) => s.type === 'replan').length,
       model: opts.model,
       agentMode: 'dual',
       promptVersion: 'architect-editor-v3',
@@ -249,7 +254,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
               opts.status === 'completed'
             ? true
             : undefined,
-      errorCategory: classifyError(opts.stepsJson)
+      errorCategory:
+        opts.status === 'failed' ? classifyError(opts.stepsJson) : undefined
     });
   }
 
@@ -260,17 +266,22 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     userMessage: string,
     round: ConversationRound,
     startStep: number,
-    initialTokens: number,
+    initial: { startTime?: number; totalTokens?: number; retries?: number },
     signal?: AbortSignal,
     retrySlot?: EditorStepResult,
     architectRecords: StepRecord[] = [],
     successMessage?: AgentStatusMessage
   ) {
-    const startTime = Date.now();
+    const startTime = initial.startTime ?? Date.now();
     const steps = round.architectPlan?.steps || [];
-    const records = round.editorResults.slice(0, startStep).map(toStepRecord);
-    let totalTokens =
-      initialTokens + records.reduce((sum, item) => sum + item.tokens, 0);
+    // 续跑和手动重试保留已完成步骤作为上下文，费用和耗时只记本次执行。
+    const records = round.editorResults.slice(0, startStep).map((slot) => ({
+      ...toStepRecord(slot),
+      tokens: 0,
+      duration: 0
+    }));
+    let totalTokens = initial.totalTokens ?? 0;
+    let retries = initial.retries ?? 0;
     let failedStep = -1;
 
     const previousReasoning = round.summaryReasoning;
@@ -304,12 +315,22 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
           )
         )
           break;
-        setStatus({ text: '正在验证应用首页、菜单和内容页', type: 'info' });
+        const scope =
+          project && finalPreviewScope(project, round.editorResults);
+        if (!scope) break;
+        setStatus({
+          text:
+            scope === 'application'
+              ? '正在验证应用首页、菜单和内容页'
+              : '正在验证已修改的页面',
+          type: 'info'
+        });
         const check = await finalPreview(
           engine,
           deps.getPreviewPath,
           signal,
-          round.editorResults
+          round.editorResults,
+          scope
         );
         if (signal?.aborted) return;
         round.finalVerification = check;
@@ -388,6 +409,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         slot.duration = stepResult.duration;
       }
       totalTokens += stepResult.tokens;
+      retries += stepResult.retries ?? 0;
       records.push(
         slot
           ? toStepRecord(slot)
@@ -418,7 +440,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       round.summaryText = previousSummary;
       round.summaryReasoning = previousReasoning;
     } else if (failedStep < 0 && !round.summaryError) {
-      totalTokens += await generateSummary(
+      const summaryStart = Date.now();
+      const tokens = await generateSummary(
         topicId,
         userId,
         userMessage,
@@ -426,6 +449,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         records,
         signal
       );
+      totalTokens += tokens;
       if (
         round.summaryError &&
         records[records.length - 1]?.status !== 'failed'
@@ -437,8 +461,8 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
           status: 'failed',
           content: round.summaryText,
           error: round.summaryError,
-          tokens: 0,
-          duration: 0
+          tokens,
+          duration: Date.now() - summaryStart
         });
       }
     }
@@ -457,6 +481,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       planJson: round.architectPlan,
       stepsJson: [...architectRecords, ...records],
       totalTokens,
+      retries,
       startTime,
       model: round.modelUsed,
       checkpointId: round.checkpointId
@@ -485,6 +510,23 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     replan = false
   ) {
     const startTime = Date.now();
+    if (signal?.aborted) {
+      setStatus(Messages.cancelled);
+      return;
+    }
+    // 在第一次请求前绑定追踪，否则规划中断可能错补到上一轮。
+    await updateTopic({
+      id: topicId,
+      traceId,
+      // 首轮保留 planning，以便首次生成计划时更新标题。
+      status:
+        replan || deps.getPreviousRound?.(round) ? 'executing' : 'planning'
+    });
+    if (signal?.aborted) {
+      setStatus(Messages.cancelled);
+      return;
+    }
+    const manualRetry = replan && round.architectError ? 1 : 0;
     const planningProject = getEngine?.()?.project?.value;
     if (replan && planningProject) {
       await saveChat({
@@ -661,8 +703,6 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         round.architectChatId = activeArchitectChatId;
       } else {
         if (plan || retryCount >= MAX_ARCHITECT_RETRIES) break;
-        retryCount++;
-        round.architectRetryCount = retryCount;
         try {
           await saveChat({
             ...buildChatSaveBody({
@@ -676,7 +716,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
                 Messages.planInvalid.text,
               result: planResult,
               tokens: planResult?.usage?.total_tokens || 0,
-              attempt: retryCount,
+              attempt: retryCount + 1,
               status: 'Failed'
             }),
             toolContent: JSON.stringify({ architectRecords })
@@ -687,11 +727,14 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
             error
           );
         }
+      }
+      if (isCancelled()) break;
+      if (!isPreflight) {
+        round.architectRetryCount = ++retryCount;
         setStatus(
           Messages.architectRetrying(retryCount, MAX_ARCHITECT_RETRIES + 1)
         );
       }
-      if (isCancelled()) break;
       round.architectStreamText = '';
       round.reasoningText = '';
       architectStartedAt = Date.now();
@@ -764,6 +807,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         status: 'failed',
         stepsJson: architectRecords,
         totalTokens,
+        retries: manualRetry + retryCount,
         startTime,
         model: round.modelUsed
       });
@@ -799,6 +843,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         planJson: round.architectPlan,
         stepsJson: architectRecords,
         totalTokens,
+        retries: manualRetry + retryCount,
         startTime,
         model: round.modelUsed
       });
@@ -813,7 +858,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       userMessage,
       round,
       0,
-      totalTokens,
+      { startTime, totalTokens, retries: manualRetry + retryCount },
       signal,
       undefined,
       architectRecords
@@ -847,7 +892,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       userMessage,
       round,
       stepIndex,
-      0,
+      { retries: 1 },
       signal,
       retrySlot
     );
@@ -873,6 +918,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     }
     if (round.editorResults.some((item) => item.error))
       throw new Error(Messages.summaryNotRetryable.text);
+    await updateTopic({ id: topicId, status: 'executing', traceId });
     await executeEditorPlan(
       topicId,
       userId,
@@ -880,7 +926,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       userMessage,
       round,
       round.architectPlan.steps.length,
-      0,
+      { retries: round.summaryError ? 1 : 0 },
       signal,
       undefined,
       [],
@@ -918,6 +964,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
     // 步骤已全部完成，仅总结缺失（总结阶段取消）
     if (startStep >= steps.length) {
       setStatus(Messages.resumedSummary);
+      await updateTopic({ id: topicId, status: 'executing', traceId });
       await executeEditorPlan(
         topicId,
         userId,
@@ -925,7 +972,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
         userMessage,
         round,
         startStep,
-        0,
+        {},
         signal,
         undefined,
         [],
@@ -944,7 +991,7 @@ export function useArchitectPlan(deps: ArchitectPlanDeps) {
       userMessage,
       round,
       startStep,
-      0,
+      {},
       signal,
       retrySlot
     );

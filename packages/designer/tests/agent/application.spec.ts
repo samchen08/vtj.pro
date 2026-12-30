@@ -14,6 +14,7 @@ import {
   auditRoutes,
   menuPaths,
   matchRoutes,
+  newRouteIssue,
   repairSteps
 } from '../../src/components/widgets/agent/utils/routeAudit';
 
@@ -94,6 +95,23 @@ describe('菜单与首页', () => {
     { id: 'd', name: 'Dashboard', routePath: '/page/dashboard' },
     { id: 'u', name: 'Users', routePath: '/page/users' }
   ] as PageFile[];
+  it('局部编辑仅拦截新增的失效导航，保留已有问题和动态路由', () => {
+    const link = (to: string) => ({ name: 'RouterLink', props: { to } });
+    const original = [link('/historical')];
+    expect(
+      newRouteIssue(original, [...original, link('/page/users')], pages)
+    ).toBeUndefined();
+    expect(
+      newRouteIssue(original, [...original, link('/unknown')], pages)
+    ).toBe('新增导航路由不存在 /unknown');
+    expect(
+      newRouteIssue(
+        original,
+        [{ value: "this.$router.push('/page/' + id)" }],
+        pages
+      )
+    ).toBeUndefined();
+  });
   it('匹配别名、动态参数、查询串和菜单函数，跳过外链、动态表达式及 API URL', () => {
     const matches = matchRoutes([
       ...pages,
@@ -110,6 +128,53 @@ describe('菜单与首页', () => {
           "function(){this.$router.push('/product/1');return [{path:'/page/users'},{path:'https://example.org'}]}"
       })
     ).toEqual(['/page/d', '/page/users', '/product/1']);
+  });
+
+  it('业务路径不能产生路由修复计划，明确的路由跳转和菜单项仍检查', async () => {
+    const dsl = {
+      id: 'files',
+      refs: {
+        file: {
+          type: 'JSExpression',
+          value: "({path:'/uploads/manual.pdf', index:'/docs'})"
+        }
+      },
+      state: { file: { path: '/api/download', to: '/tmp', route: '/stored' } },
+      methods: {
+        help: {
+          value:
+            "function(){ /* this.$router.push('/comment') */ return \"router.push('/example')\" }"
+        }
+      },
+      nodes: [{ name: 'Image', props: { path: '/images/a.png' } }]
+    };
+    const app = {
+      homepage: 'd',
+      getPages: () => pages,
+      getFile: () => ({ id: 'files', name: 'FileList' }),
+      toDsl: () => ({})
+    };
+    const audit = await auditRoutes(
+      {
+        project: { value: app },
+        service: { getFile: async () => dsl }
+      } as unknown as Engine,
+      [{ done: true, turns: [{ dsl }] }] as EditorStepResult[]
+    );
+    expect(audit.issues).toEqual([]);
+    expect(repairSteps(audit.issues, [])).toEqual([]);
+    expect(
+      menuPaths({
+        ...dsl,
+        nodes: [{ name: 'RouterLink', props: { to: '/orders' } }],
+        state: { menuItems: [{ path: '/users' }] },
+        methods: {
+          open: {
+            value: "function(){ this.$router.push({path: '/settings'}); }"
+          }
+        }
+      }).sort()
+    ).toEqual(['/orders', '/settings', '/users']);
   });
   it('复现上轮布局首页和侧栏三条错误路由，仅追加一次有目标的修复', async () => {
     const layout = { id: 'l', layout: true, children: pages };

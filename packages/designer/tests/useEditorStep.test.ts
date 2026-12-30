@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_TURNS } from '../src/components/widgets/agent/constants';
 import { useEditorStep } from '../src/components/widgets/agent/composables/useEditorStep';
 
 describe('useEditorStep', () => {
@@ -420,6 +421,78 @@ describe('useEditorStep', () => {
     expect(slot.done).toBe(true);
   });
 
+  it.each([
+    { failures: 0 },
+    { failures: 1 },
+    { failures: 1, interrupted: true },
+    { failures: 2 },
+    { failures: MAX_TURNS }
+  ])(
+    '只统计已发起的失败重试，排除辅助工具 %o',
+    async ({ failures, interrupted }) => {
+      const outputs = [
+        ...Array(failures).fill('invalid'),
+        '{"action":"getPages","parameters":[]}',
+        '{"action":"getCurrentFileContent","parameters":[]}'
+      ];
+      const engine = {
+        project: { value: {} },
+        current: { value: { id: 'p' } },
+        toolRegistry: { get: vi.fn(), execute: vi.fn(async () => 'ok') }
+      };
+      const { executeEditorStep } = useEditorStep({
+        postChat: vi.fn(async (body) => {
+          if (interrupted && body.attempt === 2)
+            throw new Error('创建会话失败');
+          return { chat: { id: 'c' } };
+        }),
+        saveChat: vi.fn(),
+        updateTopic: vi.fn(),
+        streamCompletion: vi.fn(async (_topic, _chat, onChunk) => {
+          onChunk?.(outputs.shift()!);
+          return {
+            done: vi.fn(),
+            reasoning: '',
+            usage: null,
+            modelUsed: '',
+            reasoningTime: 0
+          };
+        }),
+        getEngine: () => engine as any,
+        setStatus: vi.fn(),
+        requestApproval: vi.fn()
+      });
+      const step = {
+        id: 's',
+        type: 'tool_call' as const,
+        toolName: 'getCurrentFileContent',
+        description: '读取源码'
+      };
+      const result = await executeEditorStep(
+        't',
+        'u',
+        step,
+        0,
+        [step],
+        Date.now(),
+        []
+      );
+      if (interrupted) {
+        expect(result.error).toContain('创建会话失败');
+        expect(result.retries).toBe(0);
+        return;
+      }
+      if (failures === MAX_TURNS) {
+        expect(result.error).toBeTruthy();
+        expect(result.retries).toBe(MAX_TURNS - 1);
+        return;
+      }
+      expect(result.error).toBeNull();
+      expect(result.retries).toBe(failures);
+      expect(engine.toolRegistry.execute).toHaveBeenCalledTimes(2);
+    }
+  );
+
   it('feeds back unrecognized tool_call output for retry', async () => {
     const postChat = vi.fn(async (_body: any) => ({
       chat: { id: `chat-${postChat.mock.calls.length}` }
@@ -476,6 +549,7 @@ describe('useEditorStep', () => {
       editorResults
     );
 
+    expect(result.retries).toBe(1);
     // 格式错误反馈重试后第二轮成功执行
     expect(postChat).toHaveBeenCalledTimes(2);
     expect(execute).toHaveBeenCalledTimes(1);

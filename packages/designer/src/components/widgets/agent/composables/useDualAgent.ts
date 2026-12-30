@@ -388,7 +388,7 @@ export function useDualAgent(
       round.architectAnswer = '';
       round.architectStreamText = '';
       round.reasoningText = '';
-      round.architectError = '';
+      // 规划器读取上次失败标记后会重置，取消后恢复不算重试。
       round.architectRetryCount = 0;
       round.editorResults = [];
       round.summaryText = '';
