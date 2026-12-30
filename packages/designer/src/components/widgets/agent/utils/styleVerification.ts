@@ -80,6 +80,39 @@ export function styleLoss(expected: Styles, actual: Styles) {
 const transparent =
   /^(?:transparent|(?:rgba|hsla)\([^)]*,\s*0(?:\.0+)?%?\)|(?:rgba?|hsla?)\([^)]*\/\s*0(?:\.0+)?%?\)|#[\da-f]{3}0|#[\da-f]{6}00)$/i;
 
+/** 空容器本身不能证明内容已展示。图片、控件和 CSS 绘制也可以提供证据。 */
+export function hasPreviewContent(el: HTMLElement) {
+  if (
+    el.matches('img,svg,canvas,button,input,textarea,select,video') ||
+    Array.from(el.childNodes).some(
+      (n) => n.nodeType === 3 && n.textContent?.trim()
+    )
+  )
+    return true;
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  return (
+    !!style &&
+    ((!!style.backgroundImage && style.backgroundImage !== 'none') ||
+      (!!style.boxShadow && style.boxShadow !== 'none') ||
+      (!!style.animationName &&
+        style.animationName !== 'none' &&
+        !!style.backgroundColor &&
+        !transparent.test(style.backgroundColor)))
+  );
+}
+
+export function inViewport(el: HTMLElement) {
+  const rect = el.getBoundingClientRect();
+  const view = el.ownerDocument.defaultView;
+  return (
+    !!view &&
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < view.innerHeight &&
+    rect.left < view.innerWidth
+  );
+}
+
 /** 只对验收标记指向的、确定应绘制的类要求运行时证据。 */
 export function visualChecks(styles: Styles, markers: string[] = []) {
   const checks: VisualCheck[] = [];

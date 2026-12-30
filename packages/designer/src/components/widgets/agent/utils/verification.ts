@@ -401,11 +401,18 @@ export async function blockBindingError(
   const previous = blockUses(before, engine);
   const schema = project.toDsl();
   const issues: string[] = [];
+  const bindings = ({ props, events, directives }: NodeSchema) => ({
+    props,
+    events,
+    directives
+  });
   for (const [id, items] of uses) {
+    const prior = previous.get(id) || [];
+    if (sameJson(prior.map(bindings), items.map(bindings))) continue;
     const block = await engine.service.getFile(id, schema).catch(() => null);
     if (block?.id !== id || project !== engine.project.value)
       return '无法读取引用区块 ' + id + ' 的声明，停止写入';
-    const old = bindingErrors(previous.get(id) || [], block);
+    const old = bindingErrors(prior, block);
     for (const issue of bindingErrors(items, block)) {
       const i = old.indexOf(issue);
       if (i >= 0) old.splice(i, 1);

@@ -2,7 +2,7 @@
  * Editor 单步骤多轮执行
  * 管理一个计划步骤的工具调用循环（创建 chat → SSE 流 → 输出解析 → 类型分发）
  */
-import { menuPaths } from '../utils/routeAudit';
+import { menuPaths, newRouteIssue } from '../utils/routeAudit';
 import {
   destinations,
   hasCode,
@@ -52,6 +52,7 @@ import {
   verification
 } from '../utils/verification';
 import {
+  capturePreview,
   inspectPreview,
   previewTargets,
   retainsTargets
@@ -403,20 +404,25 @@ export function useEditorStep(deps: EditorStepDeps) {
     }
   }
 
-  type Transaction = { snapshot?: Snapshot; lastChat?: string };
+  type Transaction = {
+    snapshot?: Snapshot;
+    lastChat?: string;
+    retries: number;
+  };
 
   const executeEditorStep: ArchitectPlanDeps['executeEditorStep'] = async (
     ...args
   ) => {
-    const transaction: Transaction = {};
+    const transaction: Transaction = { retries: 0 };
     const [topicId, userId, step, , , , , signal] = args;
     const result = await runStep(transaction, ...args);
+    result.retries = transaction.retries;
     const snapshot = transaction.snapshot;
     if (!result.error || signal?.aborted) return result;
     if (snapshot) {
       const { slot } = snapshot;
       const outcome = await restore(snapshot);
-      result.error += '。' + outcome;
+      result.error += (result.error.endsWith('。') ? '' : '。') + outcome;
       slot.error = result.error;
       if (slot.verification) {
         slot.verification.passed = false;
@@ -677,7 +683,18 @@ export function useEditorStep(deps: EditorStepDeps) {
     }
 
     // ── 多轮循环 ──
-    const ctx: { nextPrompt?: string; needsRefreshVerify?: boolean } = {};
+    const ctx: { needsRefreshVerify?: boolean } = {};
+    // 仅在下一次生成真正开始时计数，耗尽轮数或中途取消不产生额外重试。
+    let feedback: { prompt: string; failed: boolean } | undefined;
+    const retryWith = (prompt: string) => {
+      feedback = { prompt, failed: true };
+    };
+    const toolFeedback = (result: ToolExecResult) => {
+      feedback = {
+        prompt: formatToolFeedback(result),
+        failed: !result.success
+      };
+    };
     const configuredMode = getToolDirectMode?.() || 'off';
     const directMode = ['off', 'shadow', 'on'].includes(configuredMode)
       ? configuredMode
@@ -704,6 +721,7 @@ export function useEditorStep(deps: EditorStepDeps) {
     let directAttempts = 0;
     // 只允许针对已观察到的差异自动纠正一次。重新写入仍需经过审批。
     let previewRepair: ReturnType<typeof previewTargets> | undefined;
+    let baseline: ReturnType<typeof capturePreview>;
     let conversionFailure: string | undefined;
     let lastConflict: string | undefined;
     let conflictAnchor = '';
@@ -752,11 +770,13 @@ export function useEditorStep(deps: EditorStepDeps) {
         repair = configRepair(engine, result.configError);
         if (!repair)
           return stop(`无法确认原配置或修复工具，已停止写入。\n${message}`);
-        ctx.nextPrompt = `O: ${message}\n${repair.prompt}`;
+        retryWith(`O: ${message}\n${repair.prompt}`);
       } else {
         if (globalWrite) return stop(message);
         const source = await getCurrentSourceContext(engine, task);
-        ctx.nextPrompt = `O: refresh 检测到运行时错误${source}\n\n错误信息:\n${message}\n\n请根据上述错误信息和源码，分析错误原因并修复代码。`;
+        retryWith(
+          `O: refresh 检测到运行时错误${source}\n\n错误信息:\n${message}\n\n请根据上述错误信息和源码，分析错误原因并修复代码。`
+        );
       }
       return 'retry';
     }
@@ -846,7 +866,9 @@ export function useEditorStep(deps: EditorStepDeps) {
           )
         ) {
           const source = await getCurrentSourceContext(engine, task);
-          ctx.nextPrompt = `O: ${message}\n请按原需求基于最新源码修正，不要重复提交同一修改。${source}`;
+          retryWith(
+            `O: ${message}\n请按原需求基于最新源码修正，不要重复提交同一修改。${source}`
+          );
           return 'retry' as const;
         }
         slot.error = message;
@@ -863,6 +885,7 @@ export function useEditorStep(deps: EditorStepDeps) {
         );
       }
       const onTarget = () =>
+        getEngine() === engine &&
         fileId &&
         opts.dsl?.id === fileId &&
         engine.current.value?.id === fileId &&
@@ -879,7 +902,12 @@ export function useEditorStep(deps: EditorStepDeps) {
         previewRepair &&
         !retainsTargets(
           previewRepair.required,
-          previewTargets(opts.dsl, checks).required
+          previewTargets(
+            opts.dsl,
+            checks,
+            step.verify,
+            initialProject?.platform === 'uniapp'
+          ).required
         )
       ) {
         return fail('修复移除了原有的预览检查目标，已停止写入');
@@ -946,6 +974,33 @@ export function useEditorStep(deps: EditorStepDeps) {
         const loss = referenceLoss(beforeApproval, opts.dsl, opts.vueCode);
         if (loss) return conversionError(loss);
       }
+      // 计划中尚有页面结构调整时，在最终验收时按最新路由表统一检查。
+      if (
+        initialProject &&
+        initialProject.platform !== 'uniapp' &&
+        (step.type === 'diff' ||
+          initialProject.currentFile?.type === 'block') &&
+        !allSteps.some((s) =>
+          ['createPage', 'updatePage', 'movePage', 'removePage'].includes(
+            s.toolName || ''
+          )
+        )
+      ) {
+        const before = transaction.snapshot?.before || beforeApproval;
+        const issue = newRouteIssue(
+          before,
+          opts.dsl,
+          initialProject.getPages()
+        );
+        if (issue) return fail(issue, true);
+        if (
+          initialProject.i18n?.messages?.length &&
+          !invalidLocaleWrite(before.methods) &&
+          invalidLocaleWrite(opts.dsl.methods)
+        ) {
+          return fail('语言切换应直接给 this.$i18n.locale 赋值', true);
+        }
+      }
       const issue = sourceError(step, originalSource, opts.vueCode, context);
       if (issue) return fail(issue, true);
       // 在审批前试出码，区分模型未生成和 Vue → DSL → Vue 转换丢失。
@@ -991,6 +1046,8 @@ export function useEditorStep(deps: EditorStepDeps) {
       ) {
         return fail('审批期间文件内容已更改，已停止写入以保留新修改');
       }
+      if (step.type === 'diff' && !transaction.snapshot)
+        baseline = capturePreview(engine, beforeApproval);
       const applied = await opts.engine.applyAI(opts.dsl);
       if (!applied) return fail(Messages.lockedProject.text);
       if (isCancelled()) return cancelResult(slot);
@@ -1072,7 +1129,8 @@ export function useEditorStep(deps: EditorStepDeps) {
               expected,
               previous,
               signal,
-              checks
+              checks,
+              { baseline, markers: step.verify }
             );
             if (isCancelled()) return cancelResult(slot);
             if (
@@ -1090,18 +1148,21 @@ export function useEditorStep(deps: EditorStepDeps) {
             }
             if (preview.status === 'mismatch') {
               const retry = !previewRepair;
-              previewRepair ??= previewTargets(expected, checks);
+              previewRepair ??= previewTargets(
+                expected,
+                checks,
+                step.verify,
+                initialProject?.platform === 'uniapp'
+              );
               return fail(
                 `预览与保存内容不符：${preview.message}。请保留原内容并修复显示问题。`,
                 retry,
                 evidence
               );
             }
-            if (
-              preview.status === 'unavailable' &&
-              (expected.nodes?.length ||
-                initialProject?.currentFile?.type === 'page')
-            ) {
+            // 已确认的显示错误不能靠让复验失去目标来绕过。首次预览暂不可用时
+            // 保留已读回且运行正常的写入，不能用旧画面证明成功或失败。
+            if (previewRepair && preview.status !== 'passed') {
               return fail(
                 `预览检查未完成：${preview.message}`,
                 false,
@@ -1114,7 +1175,7 @@ export function useEditorStep(deps: EditorStepDeps) {
               `${evidence}；${preview.message}`
             );
             slot.verification.runtimePassed = true;
-            if (preview.status === 'deferred')
+            if (preview.status !== 'passed')
               slot.verification.previewDeferred = true;
           } catch (e) {
             if (isCancelled()) return cancelResult(slot);
@@ -1304,7 +1365,7 @@ export function useEditorStep(deps: EditorStepDeps) {
           slot.done = true;
           return errResult(slot.error, totalTokens, stepStart, content);
         }
-        ctx.nextPrompt = formatToolFeedback(execResult);
+        toolFeedback(execResult);
         slot.content = '';
       }
     }
@@ -1319,11 +1380,12 @@ export function useEditorStep(deps: EditorStepDeps) {
 
       // 确定本轮 prompt
       let prompt: string;
-      if (ctx.nextPrompt) {
+      const retry = feedback?.failed;
+      if (feedback) {
         prompt = codeStep
-          ? retryPrompt + '\n\n' + ctx.nextPrompt
-          : ctx.nextPrompt;
-        ctx.nextPrompt = undefined;
+          ? retryPrompt + '\n\n' + feedback.prompt
+          : feedback.prompt;
+        feedback = undefined;
       } else if (turn === 0) {
         prompt = stepPrompt;
       } else {
@@ -1371,6 +1433,7 @@ export function useEditorStep(deps: EditorStepDeps) {
       if (isCancelled()) return cancelResult(slot);
 
       // 流式调用 LLM
+      if (retry) transaction.retries++;
       let result: StreamCompletionResult;
       try {
         result = await streamCompletion(
@@ -1406,7 +1469,7 @@ export function useEditorStep(deps: EditorStepDeps) {
               'Error'
             );
             if (++rejectedRepairs >= 2) return stop(ti.resultSummary);
-            ctx.nextPrompt = `O: ${ti.resultSummary}\n${pending.prompt}`;
+            retryWith(`O: ${ti.resultSummary}\n${pending.prompt}`);
             continue;
           }
           parsed.tool.parameters = params;
@@ -1440,7 +1503,9 @@ export function useEditorStep(deps: EditorStepDeps) {
             'Error'
           );
           ti.resultSummary = parsed.error || '输出格式与步骤类型不匹配';
-          ctx.nextPrompt = `O: 输出格式与步骤类型不匹配\n当前步骤要求输出 ${expectedCodeType}，实际输出 ${parsed.type}。\n\n请按 ${expectedCodeType} 格式重新输出，不要只返回说明文本。`;
+          retryWith(
+            `O: 输出格式与步骤类型不匹配\n当前步骤要求输出 ${expectedCodeType}，实际输出 ${parsed.type}。\n\n请按 ${expectedCodeType} 格式重新输出，不要只返回说明文本。`
+          );
           continue;
         }
 
@@ -1459,7 +1524,9 @@ export function useEditorStep(deps: EditorStepDeps) {
             stepTokens,
             'Error'
           );
-          ctx.nextPrompt = `O: 当前步骤只允许调用工具 ${step.toolName}，不能用代码替代。`;
+          retryWith(
+            `O: 当前步骤只允许调用工具 ${step.toolName}，不能用代码替代。`
+          );
           continue;
         }
         // 不允许把失败的验收改成另一个更容易通过的条件。
@@ -1520,7 +1587,7 @@ export function useEditorStep(deps: EditorStepDeps) {
               stepTokens,
               'Error'
             );
-            ctx.nextPrompt = `O: 计划指定 ${step.toolName}，禁止调用其他写入工具。`;
+            retryWith(`O: 计划指定 ${step.toolName}，禁止调用其他写入工具。`);
             continue;
           }
           const shadowDirect =
@@ -1705,7 +1772,7 @@ export function useEditorStep(deps: EditorStepDeps) {
             // 说明 LLM 正在为修复错误而调用辅助工具（如 getCurrentFileContent），
             // 此时不应结束步骤，而是继续循环让 LLM 完成修复
             if (step.toolName && parsed.tool.action !== step.toolName) {
-              ctx.nextPrompt = formatToolFeedback(execResult);
+              toolFeedback(execResult);
               continue;
             }
 
@@ -1718,7 +1785,7 @@ export function useEditorStep(deps: EditorStepDeps) {
           }
 
           // 工具执行后，将反馈传给下一轮
-          ctx.nextPrompt = formatToolFeedback(execResult);
+          toolFeedback(execResult);
           continue;
         }
 
@@ -1865,13 +1932,15 @@ export function useEditorStep(deps: EditorStepDeps) {
               }
               lastConflict = message + patched.search;
               if (patched.count > 1) conflictAnchor ||= patched.search;
-              ctx.nextPrompt = [
-                'O: diff 执行失败，' + message,
-                '失败的 SEARCH：',
-                patched.search.slice(0, 4000),
-                '整组补丁未写入。请补充唯一上下文或限定父节点，重新提交完整补丁，只修改原任务。',
-                sourceContext(originalVue, task, patched.search)
-              ].join('\n');
+              retryWith(
+                [
+                  'O: diff 执行失败，' + message,
+                  '失败的 SEARCH：',
+                  patched.search.slice(0, 4000),
+                  '整组补丁未写入。请补充唯一上下文或限定父节点，重新提交完整补丁，只修改原任务。',
+                  sourceContext(originalVue, task, patched.search)
+                ].join('\n')
+              );
               continue;
             }
             const modifiedVue = patched.source;
@@ -1962,7 +2031,9 @@ export function useEditorStep(deps: EditorStepDeps) {
             stepTokens,
             'Error'
           );
-          ctx.nextPrompt = `O: 输出格式无法识别\n错误信息:\n${unknownError}\n\n请重新输出工具调用 JSON，格式为 {\"action\": \"工具名\", \"parameters\": [...]}，parameters 必须为数组（无参数时为空数组 []）。`;
+          retryWith(
+            `O: 输出格式无法识别\n错误信息:\n${unknownError}\n\n请重新输出工具调用 JSON，格式为 {\"action\": \"工具名\", \"parameters\": [...]}，parameters 必须为数组（无参数时为空数组 []）。`
+          );
           continue;
         }
 

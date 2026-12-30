@@ -174,7 +174,7 @@ export interface VerificationResult {
   stage: 'runtime' | 'source' | 'api' | 'preview';
   /** 写入步骤内确实执行过且通过了 refresh，供评测识别。 */
   runtimePassed?: boolean;
-  /** 所有根节点受显示条件控制，当前只确认运行时或源码。 */
+  /** 当前只确认运行时或源码，目标未展开或缺少可靠的预览结果。 */
   previewDeferred?: boolean;
   origin?: ConfigErrorSource;
   /** 由执行器记录的实测范围，不包含源码和原始响应。 */
@@ -185,6 +185,8 @@ export interface VerificationResult {
 
 /** 步骤执行返回值（内部使用） */
 export interface StepExecutionResult {
+  /** 本次执行中，因失败实际发起的后续尝试，不含成功的工具调用。 */
+  retries?: number;
   content: string;
   error: string | null;
   tokens: number;
@@ -379,6 +381,8 @@ export interface SaveTraceBody {
   finalStatus: 'failed' | 'completed';
   totalTokens: number;
   totalDuration: number;
+  retries: number;
+  planRevisions: number;
   model?: string;
   agentMode?: 'single' | 'dual';
   promptVersion?: string;

@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.20.18](https://github.com/samchen08/vtj.pro/compare/vtj-project-app@0.20.17...vtj-project-app@0.20.18) (2026-12-30)
+
+**Note:** Version bump only for package vtj-project-app
+
+
+
+
+
 ## [0.20.17](https://github.com/samchen08/vtj.pro/compare/vtj-project-app@0.20.16...vtj-project-app@0.20.17) (2026-12-29)
 
 **Note:** Version bump only for package vtj-project-app

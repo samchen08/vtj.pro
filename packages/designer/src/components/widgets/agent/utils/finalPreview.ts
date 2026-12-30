@@ -1,12 +1,50 @@
 import { delay } from '@vtj/utils';
 import { getPageRoutePath } from '@vtj/core';
 import type { EditorStepResult, VerificationResult } from '../types/agent';
-import { auditRoutes, type RouteIssue } from './routeAudit';
+import { auditRoutes, previewablePage, type RouteIssue } from './routeAudit';
 import type { ProjectModel } from '@vtj/core';
 import type { Engine } from '../../../../framework';
 import { isVisible } from '../../../../managers/built-in/previewValidation';
 import { executeTool } from './toolExecutor';
-import { verification } from './verification';
+import { globalField, verification } from './verification';
+import { hasPreviewContent, inViewport } from './styleVerification';
+
+// 使用实际执行的工具和写入目标决定复验范围。局部补丁和独立区块已在
+// 写入时核对，未引用该区块的首页不能证明其效果，也不应触发修复。
+export function finalPreviewScope(
+  project: ProjectModel,
+  results: EditorStepResult[]
+) {
+  let page = false;
+  const pages = project.getPages?.() || [];
+  for (const result of results) {
+    if (!result.done || result.error) continue;
+    const tool = result.step.toolName || '';
+    if (
+      globalField(tool) ||
+      [
+        'setHomepage',
+        'createPage',
+        'updatePage',
+        'movePage',
+        'removePage',
+        'setDeps',
+        'removeDeps',
+        'setUniConfig'
+      ].includes(tool)
+    )
+      return 'application';
+    if (result.step.type !== 'vue_code' || project.platform === 'uniapp')
+      continue;
+    for (const turn of result.turns) {
+      const target = pages.find((p) => p.id === turn.dsl?.id);
+      if (!target) continue;
+      if (target.layout || target.id === project.homepage) return 'application';
+      if (previewablePage(target)) page = true;
+    }
+  }
+  return page ? 'pages' : undefined;
+}
 
 /** 只加载宿主提供的同源预览入口。路由就绪后仍需确认实际出现了可见内容。 */
 export async function inspectApplication(
@@ -71,12 +109,7 @@ export async function inspectApplication(
       const visible =
         root &&
         [root, ...root.querySelectorAll<HTMLElement>('*')].some(
-          (el) =>
-            (el.matches('img,svg,canvas,button,input,textarea,select,video') ||
-              Array.from(el.childNodes).some(
-                (n) => n.nodeType === 3 && n.textContent?.trim()
-              )) &&
-            isVisible(el)
+          (el) => hasPreviewContent(el) && isVisible(el) && inViewport(el)
         );
       if (redirect && !redirected) {
         if (ready && page === homepage) entered = true;
@@ -115,7 +148,8 @@ export async function finalPreview(
   engine: Engine,
   getPreviewPath?: (project: ProjectModel) => string | undefined,
   signal?: AbortSignal,
-  results: EditorStepResult[] = []
+  results: EditorStepResult[] = [],
+  scope: 'application' | 'pages' = 'application'
 ): Promise<VerificationResult & { issues?: RouteIssue[] }> {
   const start = Date.now();
   const project = engine.project.value;
@@ -126,7 +160,7 @@ export async function finalPreview(
       results.some((r) => r.turns.some((t) => t.dsl?.id)) &&
       project.platform !== 'uniapp' &&
       project.getPages().length
-        ? await auditRoutes(engine, results, signal)
+        ? await auditRoutes(engine, results, signal, scope === 'application')
         : undefined;
     if (audit?.issues.length)
       return {
@@ -151,9 +185,10 @@ export async function finalPreview(
         );
       const home =
         project.homepage || project.getPages().find((p) => !p.layout)?.id || '';
-      const targets = [{ id: home, url: path, label: '首页' }];
+      const targets =
+        scope === 'application' ? [{ id: home, url: path, label: '首页' }] : [];
       for (const page of audit?.pages || []) {
-        if (page.id === home) continue;
+        if (scope === 'application' && page.id === home) continue;
         const route = getPageRoutePath(page);
         targets.push({
           id: page.id,
@@ -161,6 +196,7 @@ export async function finalPreview(
           label: route
         });
       }
+      if (!targets.length) throw new Error('未取得待验收页面');
       for (const target of targets) {
         if (project !== engine.project.value)
           throw new Error('预览期间项目已切换');

@@ -520,20 +520,85 @@ describe('Editor 验证链', () => {
     expect(requestApproval).toHaveBeenCalledOnce();
   });
 
-  it('未收到新渲染时不使用旧页面，不让模型盲目改写', async () => {
+  it('未收到新渲染时保留已读回的修改，不把旧画面当作通过或回滚依据', async () => {
     vi.useFakeTimers();
-    const { run, execute, slots, streamCompletion } = simulate(
+    const { run, execute, slots, streamCompletion, engine } = simulate(
       [patch('<div>旧</div>', '<h1>新</h1>')],
       []
     );
     execute.mockResolvedValue(true);
     const pending = run(edit);
     await vi.runAllTimersAsync();
-    expect((await pending).error).toContain('未收到');
-    expect(slots[0].verification?.passed).toBe(false);
+    expect((await pending).error).toBeNull();
+    expect(slots[0].verification).toMatchObject({
+      stage: 'source',
+      passed: true,
+      previewDeferred: true,
+      runtimePassed: true,
+      evidence: expect.stringContaining('未收到')
+    });
+    expect(engine.applyAI).toHaveBeenCalledOnce();
+    expect(engine.current.value.source).toBe('<h1>新</h1>');
     expect(streamCompletion).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledOnce();
   });
+
+  it.each([true, false])(
+    '标题修改前已有透明按钮为 %s，仅新引入的异常触发纠错和回滚',
+    async (wasHidden) => {
+      vi.useFakeTimers();
+      const { engine, run, execute, slots, streamCompletion } = simulate(
+        [
+          patch('<div>旧</div>', '<h1>新</h1>'),
+          patch('<h1>新</h1>', '<h1 class="fix">新</h1>')
+        ],
+        []
+      );
+      const current = engine.current.value;
+      const button = { name: 'button', children: '更多' };
+      current.nodes = [
+        { id: 'title', name: 'h1', children: '旧' },
+        { id: 'old', ...button }
+      ];
+      const draw = (id: string, hidden: boolean) => {
+        document.body.innerHTML = `<h1 data-vtj="title">新</h1>
+          <button data-vtj="${id}" style="opacity:${hidden ? 0 : 1}">更多</button>`;
+        document.querySelectorAll('h1,button').forEach((node) => {
+          node.getBoundingClientRect = () => new DOMRect(0, 0, 60, 20);
+        });
+      };
+      draw('old', wasHidden);
+      engine.service.parseVue.mockImplementation(async (_, dsl) => ({
+        ...dsl,
+        nodes: [
+          { id: 'title', name: 'h1', children: '新' },
+          { id: 'regenerated', ...button }
+        ]
+      }));
+      engine.applyAI.mockImplementation(async (dsl) => {
+        current.source = dsl.source;
+        current.nodes = dsl.nodes;
+        return true;
+      });
+      execute.mockImplementation(async () => {
+        engine.simulator.rendered.value = Symbol();
+        draw('regenerated', true);
+        return true;
+      });
+      const pending = run(edit);
+      await vi.runAllTimersAsync();
+      const result = await pending;
+      expect(streamCompletion).toHaveBeenCalledTimes(wasHidden ? 1 : 2);
+      if (wasHidden) {
+        expect(result.error).toBeNull();
+        expect(engine.applyAI).toHaveBeenCalledOnce();
+        expect(slots[0].verification?.evidence).toContain('修改前');
+      } else {
+        expect(result.error).toContain('已恢复');
+        expect(current.source).toBe('<div>旧</div>');
+      }
+    }
+  );
 
   it('拒绝空改动，纠正后读回实际源码，并在回放和总结中区分源码与页面', async () => {
     const { run, slots, engine, saveChat, requestApproval } = setup([
